@@ -1,0 +1,184 @@
+"""A stand-in for agent and core on one port, and the chat server in front of it."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import socket
+import threading
+import time
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx2
+import pytest
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+
+from pg_retrieve_chat.app import create_app
+from pg_retrieve_chat.config import Config
+
+KEY = "start-key"
+
+
+@dataclass
+class Services:
+    calls: list[tuple[str, str, Any]] = field(default_factory=list)
+    tokens: set[str | None] = field(default_factory=set)
+    left: threading.Event = field(default_factory=threading.Event)
+    url: str = ""
+    text: str = "The mass is 12.4 kg [s1]."
+    items: list[Any] = field(default_factory=list)
+    chats: list[Any] = field(default_factory=list)
+
+    def app(self) -> FastAPI:
+        app = FastAPI()
+
+        @app.post("/v1/responses")
+        async def ask(request: Request) -> Response:
+            body = await self.record(request)
+            if body["input"] == "busy":
+                error = {"message": "a turn is running", "code": "conversation_busy"}
+                return JSONResponse({"error": error}, 409)
+            return StreamingResponse(self.stream(body["input"]), media_type="text/event-stream")
+
+        @app.api_route("/{path:path}", methods=["GET", "POST", "DELETE"])
+        async def other(request: Request, path: str) -> Any:
+            await self.record(request)
+            if path == "v1/models":
+                return {"data": [{"id": "widgets"}]}
+            if "documents/" in path:
+                return page_of(path, int(request.query_params["pages"]))
+            if self.items and path.endswith("/items"):
+                return {"data": self.items, "has_more": False}
+            if path == "v1/conversations":
+                return {"data": self.chats, "has_more": False}
+            return {"path": path, "query": dict(request.query_params)}
+
+        return app
+
+    async def record(self, request: Request) -> Any:
+        body = json.loads(await request.body() or "null")
+        self.calls.append((request.method, request.url.path, body))
+        self.tokens.add(request.headers.get("authorization"))
+        assert "cookie" not in request.headers
+        return body
+
+    async def stream(self, question: str) -> AsyncIterator[str]:
+        if question.startswith("page:"):
+            for event in answer(self.text, broken=question == "page: broken"):
+                yield f"data: {json.dumps(event)}\n\n"
+            return
+        try:
+            yield 'event: a\ndata: {"n": 1}\n\n'
+            if question == "slow":
+                await asyncio.sleep(30)
+            yield 'event: b\ndata: {"n": 2}\n\n'
+        finally:
+            if question == "slow":
+                self.left.set()
+
+
+def page_of(path: str, number: int) -> Any:
+    doc = path.rsplit("/", 1)[1]
+    if number > 4:
+        return JSONResponse({"error": "no_page", "message": f"no page {number}"}, 404)
+    if doc == "closed":
+        return {"text": None, "text_limited": True, "lines": [1, 1]}
+    text = f"This is page {number}.\n\nNothing of note.\n\nThe Alpha widget has a mass of 12.4 kg."
+    return {"text": text, "lines": [10, 14], "query": {"pages": str(number)}}
+
+
+def note(text: str, handle: str, doc: str, **more: Any) -> dict[str, Any]:
+    start = text.index(f"[{handle}]")
+    source = {
+        "handle": handle, "server": "core", "collection": "papers/widgets", "doc_id": doc,
+        "pages": [3, 3], "lines": [10, 14], "heading_path": ["Results"], "rights": "unknown",
+    }  # fmt: skip
+    return {
+        "type": "url_citation", "start_index": start, "end_index": start + len(handle) + 2,
+        "title": "The $\\alpha$ widget", "url": "https://doi.example.org/10.1/x",
+        "pg_retrieve": {**source, **more},
+    }  # fmt: skip
+
+
+def answer(text: str, *, broken: bool = False) -> Iterator[dict[str, Any]]:
+    """The events of the agent for one step and one text."""
+    where = {"output_index": 1, "content_index": 0}
+    call = {
+        "type": "mcp_call", "server_label": "core", "name": "search", "status": "completed",
+        "arguments": '{"vec": ["mass of alpha"]}',
+    }  # fmt: skip
+    message = {"type": "message", "role": "assistant", "content": []}
+    part = {"type": "output_text", "text": "", "annotations": []}
+    yield {"type": "response.created", "response": {"conversation": {"id": "conv_1"}}}
+    yield {"type": "response.output_item.added", "output_index": 0, "item": call}
+    yield {"type": "response.output_item.added", "output_index": 1, "item": message}
+    yield {"type": "response.content_part.added", **where, "part": part}
+    for i in range(0, len(text), 7):
+        yield {"type": "response.output_text.delta", **where, "delta": text[i : i + 7]}
+    if broken:
+        return
+    notes = [note(text, "s1", "alpha")] if "[s1]" in text else []
+    notes += [note(text, "s2", "closed")] if "[s2]" in text else []
+    done = {**message, "content": [{**part, "text": text, "annotations": notes}]}
+    body = {"status": "completed", "output": [call, done]}
+    yield {"type": "response.completed", "response": body}
+
+
+@contextmanager
+def serve(app: FastAPI) -> Iterator[str]:
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=1))
+    thread = threading.Thread(target=lambda: asyncio.run(server.serve([sock])), daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 15
+    while not server.started:
+        assert time.monotonic() < deadline
+        assert thread.is_alive()
+        time.sleep(0.01)
+    try:
+        yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+    finally:
+        server.should_exit = True
+        thread.join(10)
+        sock.close()
+
+
+def configuration(url: str) -> Config:
+    return Config.model_validate(
+        {
+            "agent": {"url": url},
+            "core": {"url": url},
+            "pdf_sites": ["https://papers.example.org/pdf/"],
+            "library_access": [
+                {"label": "Library", "template": "https://proxy.example.org/login?url={url}"}
+            ],
+        }
+    )
+
+
+@pytest.fixture
+def services() -> Iterator[Services]:
+    fake = Services()
+    with serve(fake.app()) as url:
+        fake.url = url
+        yield fake
+
+
+@pytest.fixture
+def chat(services: Services) -> Iterator[str]:
+    with serve(create_app(configuration(services.url), token="the-token", key=KEY)) as url:
+        yield url
+
+
+@pytest.fixture
+def client(chat: str) -> Iterator[httpx2.Client]:
+    """A browser that has opened the first address."""
+    with httpx2.Client(base_url=chat, headers={"origin": chat}, follow_redirects=True) as c:
+        assert c.get("/", params={"key": KEY}).status_code == 200
+        yield c

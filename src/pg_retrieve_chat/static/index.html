@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Research chat</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/vendor/katex.min.css">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/vendor/markdown-it.min.js" defer></script>
+<script type="module" src="/static/js/main.js"></script>
+</head>
+<body class="shut">
+<nav id="nav" aria-label="Conversations">
+  <h1 id="brand"></h1>
+  <button id="new">New question</button>
+  <ul id="list"></ul>
+  <button id="more" hidden>Show older</button>
+  <small>Only you can see your conversations.</small>
+</nav>
+<main>
+  <header>
+    <button id="menu" aria-label="Show or hide conversations">☰</button>
+    <strong id="name"></strong>
+    <span id="test" hidden>Test mode</span>
+  </header>
+  <div id="talk" tabindex="-1"><div class="wrap" id="log"></div></div>
+  <form id="form">
+    <div class="wrap">
+      <textarea id="ask" rows="1" aria-label="Your question" placeholder="Ask a question"></textarea>
+      <button class="go" id="go">Ask</button>
+    </div>
+    <p id="notice"></p>
+  </form>
+</main>
+<aside id="side" aria-label="Source" hidden>
+  <div class="top">
+    <div><h2 id="doc-title"></h2><button id="close" aria-label="Close source">✕</button></div>
+    <p id="doc-place"></p>
+  </div>
+  <div class="bar">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-text" aria-controls="doc">Text</button>
+      <button role="tab" id="tab-pdf" aria-controls="doc">PDF</button>
+    </div>
+    <a id="original" target="_blank" rel="noopener noreferrer">Open original ↗</a>
+    <div class="pager">
+      <button id="back" aria-label="Previous page">‹</button>
+      <span id="page"></span>
+      <button id="forward" aria-label="Next page">›</button>
+    </div>
+  </div>
+  <div id="doc" tabindex="0"></div>
+</aside>
+<dialog id="dialog">
+  <form method="dialog">
+    <p id="dialog-text"></p>
+    <input id="dialog-input" aria-label="Name" maxlength="200" hidden>
+    <div><button value="">Cancel</button><button class="go" id="dialog-ok" value="ok"></button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,298 @@
+# pg-retrieve-chat: specification
+
+Status: **draft, 2026-12-24.** Step 1 of section 10 is built (test mode, without the topic
+browser). "Proposed" marks choices that need a decision; section 11 lists them together with
+what is still to be checked.
+
+## 1. Purpose and scope
+
+The chat page on top of `pg-retrieve-agent`: sign in, ask, watch the answer appear, check
+its sources in the original, come back to earlier conversations.
+
+- **No logic of its own about answers.** Search, model, citations, context and limits belong
+  to the agent. The chat shows what the agent sends.
+- **No copy of conversations.** The agent stores them. The chat holds only sign-in sessions.
+- **General.** Names, texts, colours, agents and sign-in are configuration from a deployment
+  package. This repository contains nothing specific to one institution.
+- **Conversations are private** (decided 2026-12-24): only the user who started one sees it.
+- **Not in scope:** uploading files, sharing conversations, administration, editing documents.
+
+## 2. Architecture
+
+```
+browser ──── chat server ────► agent ────► core
+  page         │  adds the user's token to each call
+               ├──────────────────► core (text for the source panel)
+               └────► sign-in service (OIDC)
+```
+
+- The **chat server** serves the page, handles the sign-in and forwards a fixed list of calls
+  to the agent. The browser talks only to the chat server.
+- **The browser never receives a token.** It gets a session cookie that scripts cannot read.
+  A script smuggled into the page could then act only while the page is open, and only through
+  the calls in section 5.
+- For the source panel the chat server reads document text from the core, also with the user's
+  token.
+- Agent and core need no public address for this.
+
+## 3. What the user sees
+
+**First version**
+
+- **Conversation list:** newest first, with rename and delete.
+- **Question and answer:** the answer appears while it is written, with Markdown, tables and
+  formulas. A button stops it. What was written until then stays.
+- **Steps:** one line per tool call, such as "Searched: bottom flux asymmetry", folded away
+  when the answer begins. A failed step is shown as failed.
+- **Sources:** a citation is a small number in the text; the same source has the same number
+  throughout an answer. Selecting it opens the source panel (3.1). Below the answer is the
+  list of its sources.
+- **One assistant** that searches everything the user may read (decided 2026-12-24). Users need
+  not know where an answer is stored. A choice appears only when a deployment configures
+  several agents, and is then fixed for a conversation.
+- **Incomplete answers** say why: stopped, time limit, too many steps.
+- Usable on a phone and with the keyboard; light and dark.
+
+**Later:** personal tokens for other MCP clients (7), feedback on answers, export, asking a
+question again in a changed form, further languages for the page itself.
+
+### 3.1 The source panel
+
+A panel beside the answer, or the full screen on a phone, showing title, section and page. The
+user switches between two views of the same page (decided 2026-12-24) and can page through:
+
+- **Text:** the stored Markdown of the page. The paragraph or table row that shares most numbers
+  and words with the cited statement is highlighted, when one stands out. This is a help for the
+  eye, not a proof: a citation names a page, not a sentence. It comes from
+  the core with the user's own rights. Proposed as the first view; the last choice is remembered.
+- **PDF:** the original from its source, at the cited page. The passage is not highlighted there.
+
+**When a view cannot be shown** (decided 2026-12-24), the panel says why and offers ways to get
+the document with the rights the user has themselves:
+
+| Button | Leads to | Shown |
+|---|---|---|
+| Open at the source | the publisher or repository, by DOI or address; there the network or sign-in of the user's institute applies | always |
+| Library access, such as "CERN Library remote access" | the same address through the library's proxy | when configured and not an open document |
+
+- Restricted text: the Text view shows the excerpt that the core allows, then these buttons.
+- These links open in a new tab and only the address of the paper is passed on. The chat never
+  handles publisher or library passwords and never fetches a document through a library, since
+  its server must not hand out what only the user may read.
+- The panel names the page to look for, because such links cannot open at a page.
+- Library links are templates in the configuration (`library_access`: label, template and
+  a list of publisher addresses, if it should not apply to all). There can be several.
+
+**Page numbers** are those of the PDF file and labelled so ("PDF page 37"), because the printed
+number can differ. The published version can have other pages than the preprint that was read;
+the panel then names section and version too.
+
+**Which PDFs can be shown inside the page:** those from the sites listed in `pdf_sites`, if the
+site lets other pages load its files. The browser fetches them directly.
+
+### 3.2 The topic browser
+
+Wished for by the user (2026-12-24): find documents without a question.
+
+- **A tree of topics,** opened level by level, with a search for topic names. A document can
+  belong to several topics.
+- **A topic page:** a short description, subtopics and documents. A document opens in the source
+  panel (3.1).
+- **"Ask about this topic"** starts a conversation limited to the documents of the topic and its
+  subtopics. The limit is shown at the question and can be removed.
+- **Numbers and lists contain only what the user may read,** since they would otherwise reveal
+  hidden documents.
+
+What it needs, and does not exist yet:
+
+- **The tree and its assignment to documents.** Neither core nor agent has a taxonomy. The
+  project's plan has it in version 2, in `pg-retrieve-wiki`. Where a deployment already has
+  metadata such as categories, topics or years, a flat list by those could come earlier; the core
+  can filter by them, but does not count documents per value.
+- **A limit per conversation in the agent,** as filter or topic, enforced in code like the
+  agent's collections.
+
+The chat shows the browser only when the deployment provides topics.
+
+## 4. Sign-in
+
+OIDC, authorization code flow with PKCE and a client secret, done by the chat server.
+
+- **One application for the whole chain (proposed).** The sign-in service issues the access
+  token for the chat's own client. The core lists that client in its `audiences`, the agent
+  passes the token on unchanged. No token exchange is needed. The documentation of CERN's
+  sign-in service describes this pattern ("multiple audiences accepted by backend") and names
+  the client as `aud` of a token.
+- **The session** is a random id in a cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, prefix
+  `__Host-`. The tokens stay in the memory of the chat server.
+- **Sessions in memory (proposed).** This needs no database, but allows only one replica, and a
+  restart signs everybody out. While the user is still signed in at the sign-in service, that
+  should cost one redirect and no password. Conversations are not affected.
+- **Renewal.** The agent uses the token during a whole turn. Before a turn, the server renews
+  a token that would expire within the agent's time limit for a turn. If that fails, the user
+  signs in again, and the page keeps the question that was typed.
+- **End.** A session ends after `session.idle_minutes` without use, after
+  `session.max_hours`, or on signing out, which also signs out at the sign-in service.
+- **Test mode.** One fixed core token from the environment (`PG_RETRIEVE_TOKEN`) replaces the
+  sign-in. The server refuses to start when both are configured, and the page says that it is
+  in test mode. Every visitor then acts with that token's rights and sees the same
+  conversations, so such a service must never be reachable by others. On a machine with several users
+  the first address therefore carries a random key, shown once at the start and then kept in a
+  cookie.
+
+**Who may use it.** Two separate gates:
+
+1. *May sign in:* a rule at the sign-in service. At CERN this is a role marked as required and
+   given to a group. **Without it, any CERN or eduGAIN account can sign in.**
+2. *May read a collection:* a grant in the core. At CERN the role can also be read from the
+   token (`cern_roles`) as a core group, so that one group decides both. Without a grant a
+   user can sign in, and the page says that there is nothing they may read.
+
+## 5. Calls between page and server
+
+| Call | Purpose |
+|---|---|
+| `GET /` and static files | the page |
+| `GET /auth/login`, `/auth/callback`; `POST /auth/logout` | sign-in |
+| `GET /api/session` | display name, agents, texts; 401 without a session |
+| `GET /api/conversations` | list, paged |
+| `GET /api/conversations/{id}/items` | open one |
+| `POST` and `DELETE /api/conversations/{id}` | rename, delete |
+| `GET /api/documents/{collection}/{doc_id}` | text of a page, for the source panel |
+| `POST /api/responses` | ask; the answer is a stream of events |
+| `GET /health`, `/ready` | for the platform |
+
+- Everything else is 404. The server does not forward unknown paths, headers or cookies.
+- `POST /api/responses` accepts `model`, `input` and `conversation` only. The server sets
+  `stream` and `store`.
+- The agent's event stream is passed on as it arrives, including its comments every 15 seconds
+  that keep a silent connection open.
+- **Leaving the page stops the answer,** since the agent ends a turn whose reader is gone. What
+  was written by then is in the conversation.
+- Errors of the agent are shown in plain words, for example "another answer in this
+  conversation is still being written".
+
+## 6. Security of the page
+
+Text from documents and from the model is untrusted: a document can contain instructions that
+make the model write a harmful link.
+
+- HTML in Markdown is not interpreted, and the result is sanitised as well.
+- **No pictures from the text.** Loading one from a foreign address could carry conversation
+  content away without a click.
+- Links only `http` and `https`, opened in a new tab without a referrer. Links that are not
+  citations show their address, so that the user sees where they lead.
+- A content security policy allows scripts, styles, fonts and connections from the chat's own
+  address only, plus connections to the sites in `pdf_sites`. All libraries are served from
+  there.
+- Changing calls must come from the page itself (`Origin` is checked), in addition to the
+  cookie's `SameSite`.
+- Questions, answers and tokens are never logged.
+
+## 7. Personal tokens (second version)
+
+Users make tokens for their own MCP clients in the chat, as the core has no page. The server
+lists, creates and revokes them through the core's `/v1/me/tokens` with the user's sign-in
+token. A new token is shown once.
+
+### 7.1 Connected accounts (overall plan, not the first version)
+
+Wish of the user (2026-12-24): services such as arXiv and Indico can be plugged in, and users
+can connect their own accounts. Most of this belongs to the agent; it is written down here
+until it is in the agent's specification.
+
+- **A service is plugged in by configuration,** as an MCP server of the agent (agent spec 5).
+  What is new is a further kind of `auth`: the account of the user.
+- **Two ways to connect:** signing in at the service (OAuth), or pasting a personal token made
+  there. Services without accounts, such as arXiv, need neither.
+- **The chat has a page "Connected services":** what is offered, what is connected, connect,
+  disconnect, and which rights were given. Read-only rights are asked for where the service has
+  them.
+- **The agent keeps the tokens (proposed),** encrypted in its database with a key from a secret,
+  because it makes the calls, also for clients other than this chat. They are never shown again,
+  never given to the model, and deleted on disconnecting.
+- **Each user sees only what their own account may see.** Results stay in that user's private
+  conversations and are not added to a common collection.
+- **An answer says which service was asked,** and a user can switch a service off.
+
+**Confidential material** from a connected account is acceptable where the model runs inside the
+institution, for example at CERN (decided 2026-12-24). A deployment with a model elsewhere does
+not offer such services.
+
+**Orbit (looked at 2026-12-24).** A desktop assistant from CERN's HSE unit, in beta since October
+2026. By its slides it already searches a user's mail, calendar, Indico, CDS, EDMS and more with
+the user's own rights, uses models at CERN or on the user's computer, and accepts further services
+through an API or MCP server. **Decided: this chat does not duplicate it and stays with the
+scientific use case.** Connected accounts are therefore not planned here. Our collections can be
+offered to Orbit as a service; not tried yet. The points above are kept in case a deployment
+outside CERN needs them.
+
+Consequences to accept knowingly: what is read with an account goes to the model endpoint and is
+stored with the conversation, and a harmful text from one service could try to make the model
+send private content to another. The agent's rules for external servers must therefore cover
+results from connected accounts too, and tools stay read-only.
+
+## 8. Technology (proposed)
+
+- **Server:** Python 3.12, FastAPI, httpx, pydantic, uvicorn, and Authlib for OIDC. The same
+  tools as agent and core, so that one person can maintain all three.
+- **Page:** plain JavaScript modules without a build step, with four libraries stored in the
+  repository at fixed versions: markdown-it, KaTeX, DOMPurify and PDF.js.
+  A framework such as React would help with a larger interface, but brings a second tool chain
+  and many dependencies. If the page outgrows this, only the page has to change.
+- **Not Open WebUI or a similar product** (decided earlier): it brings its own users,
+  conversations and model handling, which the agent already covers.
+
+## 9. Configuration, operation, tests
+
+- One YAML file: address of the agent; `title`, `intro`, `examples`, `notice` and colours;
+  `pdf_sites`, `library_access`; the sign-in service, client id and scopes; session times. Secrets come from the
+  environment: the client secret or the test token. The server refuses unknown keys.
+- One container of its own, one replica, no database, published like the agent's image.
+- Traces continue into agent and core. Metrics: sign-ins, open sessions, open streams, errors.
+- **Tests:** the server against a stand-in for the agent and a test sign-in service with its own
+  key; the page in a real browser (Playwright) against the same stand-ins, including harmful
+  Markdown, cut streams and an expired session. No network.
+
+## 10. Order of work
+
+1. **Page and server in test mode:** list, ask, stream, steps, sources. Used locally, against a
+   local agent. The look and the handling are judged here.
+2. **Sign-in:** first a real token is looked at (11), then sessions, renewal and sign-out.
+3. **First deployment** for a small named group, with a required role at the sign-in service.
+4. **Before a wider audience:** limits per user in the agent; for collections with restricted
+   texts, also the agent's output guard; a privacy notice, since conversations are stored.
+5. **Topic browser** (3.2), once there are topics to show.
+6. Our collections as a service in Orbit (7.1).
+7. Personal tokens, feedback and the rest of "Later".
+
+## 11. Open points
+
+**To decide**
+
+1. One application for the whole chain (4).
+2. Sessions in memory, one replica (4).
+3. A page without a framework or build step, and the libraries in section 8.
+4. Who the first users are, and which group stands for them.
+5. How long conversations are kept, and what the notice tells users. The agent has the setting.
+
+13. Where topics come from: an existing scheme, topics proposed by a model and corrected by
+    people, or a hand-made list; and who maintains them.
+
+**To check with a real sign-in**
+
+6. That `aud` of the access token is the chat's client, and that the core accepts it.
+7. How long access and refresh tokens last. An access token shorter than a turn would make late
+   tool calls fail, and then the design needs a change.
+8. That `cern_roles` is in the access token, and that a required role keeps others out.
+9. Sign-out at the sign-in service, and the return address on the platform.
+
+**To check on the platform**
+
+10. That the route passes a stream on without collecting it, and how long it may last.
+
+**To check for the source panel**
+
+11. Which sites let other pages load their PDFs. arXiv does (2026-12-24); CDS is to be tested
+    with a real file.
+12. That a library proxy accepts DOI addresses, or needs the publisher's own address.

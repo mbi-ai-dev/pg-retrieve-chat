@@ -1,0 +1,58 @@
+[project]
+name = "pg-retrieve-chat"
+version = "0.0.0"
+description = "Chat page on top of pg-retrieve-agent"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "src/pg_retrieve_chat/static/vendor/licenses/*"]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "httpx2>=2.17",
+    "pydantic>=2.12",
+    "pyyaml>=6",
+    "uvicorn>=0.32",
+]
+
+[project.scripts]
+pg-retrieve-chat = "pg_retrieve_chat.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.15"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "N", "PT"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+pythonpath = ["tests"]
+testpaths = ["tests"]
+addopts = ["--strict-markers"]
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "uv"
+tag_format = "v$version"
+version_scheme = "pep440"
+major_version_zero = true
+update_changelog_on_bump = true
+version_files = ["src/pg_retrieve_chat/__init__.py:__version__"]
+
+[dependency-groups]
+dev = [
+    "commitizen>=4.19.3",
+    "mypy>=2.4.1",
+    "playwright>=1.50",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.5",
+    "types-pyyaml>=6.0.12.20261122",
+]

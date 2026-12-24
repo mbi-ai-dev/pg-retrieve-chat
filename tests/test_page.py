@@ -1,0 +1,154 @@
+"""The page in a real browser. Skipped where no browser is installed for Playwright."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+
+import pytest
+from conftest import KEY, Services
+from playwright.sync_api import Browser, Error, Page, expect, sync_playwright
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Browser]:
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Error:
+            if os.environ.get("PGC_TEST_REQUIRE_BROWSER"):
+                raise
+            pytest.skip("no browser: uv run playwright install chromium-headless-shell")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def page(browser: Browser, chat: str) -> Iterator[Page]:
+    """The opened page; at the end nothing was fetched elsewhere and no script failed."""
+    context = browser.new_context(viewport={"width": 1300, "height": 800})
+    page = context.new_page()
+    page.set_default_timeout(5000)
+    wrong: list[str] = []
+    page.on("request", lambda r: None if r.url.startswith((chat, "blob:")) else wrong.append(r.url))
+    page.on("pageerror", lambda e: wrong.append(str(e)))
+    page.goto(f"{chat}/?key={KEY}")
+    expect(page.locator(".eg h2")).to_be_visible()
+    assert KEY not in page.url
+    yield page
+    assert wrong == []
+    context.close()
+
+
+def ask(page: Page, question: str = "page: x") -> None:
+    page.fill("#ask", question)
+    page.keyboard.press("Enter")
+
+
+def test_a_question_an_answer_and_its_source(page: Page) -> None:
+    ask(page)
+    expect(page.locator(".a summary")).to_have_text("1 step")
+    expect(page.locator(".a li").first).to_have_text("Searched: mass of alpha")
+    expect(page.locator(".src i")).to_have_text("PDF page 3")
+    expect(page.locator(".src .katex")).to_have_count(1)  # the formula in the title
+    page.click(".a .c")
+    expect(page.locator("#doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
+    expect(page.locator("#page")).to_have_text("PDF page 3")
+    expect(page.locator("#tab-pdf")).to_be_disabled()  # the link is not a PDF we may load
+    page.click("#forward")
+    expect(page.locator("#doc")).to_contain_text("This is page 4.")
+    page.click("#forward")  # there is no page 5
+    expect(page.locator("#page")).to_have_text("PDF page 4 of 4")
+    expect(page.locator("#forward")).to_be_disabled()
+
+
+def test_a_closed_document_offers_ways_to_get_it(page: Page, services: Services) -> None:
+    services.text = "The mass is 17.9 kg [s2]."
+    ask(page)
+    page.click(".a .c")
+    ways = page.locator("#doc .no a")
+    expect(ways).to_have_count(2)
+    assert [w.get_attribute("href") for w in ways.all()] == [
+        "https://doi.example.org/10.1/x",
+        "https://proxy.example.org/login?url=https://doi.example.org/10.1/x",
+    ]
+    expect(page.locator("#doc")).to_contain_text("Look for page 3, section “Results”.")
+
+
+def test_harmful_text_does_nothing(page: Page, services: Services) -> None:
+    services.text = (
+        "<img src=x onerror=alert(1)> ![secret](https://evil.example.org/?q=secret) "
+        "[click](javascript:alert(1)) [good](https://evil.example.org/a) "
+        "<script>alert(1)</script> $\\href{javascript:alert(1)}{x}$ "
+        "$\\includegraphics{https://evil.example.org/p.png}$ \ue0007\ue001 [s1]"
+    )
+    ask(page)
+    expect(page.locator(".act")).to_be_visible()
+    text = page.locator(".a .md")
+    expect(text.locator("img, script")).to_have_count(0)
+    links = [a.get_attribute("href") for a in text.locator("a").all()]
+    assert links == ["https://evil.example.org/a"]
+    expect(text).to_contain_text("good (evil.example.org)")
+    expect(text).to_contain_text("[Figure: secret]")
+    expect(text.locator(".c")).to_have_count(1)
+
+
+def test_formulas_and_money(page: Page, services: Services) -> None:
+    services.text = "🙂 $x^2$ and \\(y\\)\n\n$$\nz = 1\n$$\n\nIt costs $5 and then $6 [s1]."
+    ask(page)
+    expect(page.locator(".act")).to_be_visible()
+    expect(page.locator(".a .md .katex")).to_have_count(3)
+    expect(page.locator(".a .md p").last).to_have_text("It costs $5 and then $6 1.")
+
+
+def test_a_lost_connection_is_said(page: Page) -> None:
+    ask(page, "page: broken")
+    expect(page.locator(".a .failed")).to_contain_text("The connection was lost")
+    expect(page.locator(".a .md")).to_contain_text("The mass is 12.4 kg")
+    ask(page, "busy")
+    expect(page.locator(".a .failed").last).to_contain_text("still being written")
+    expect(page.locator("#ask")).to_have_value("busy")
+
+
+def test_stopping(page: Page, services: Services) -> None:
+    ask(page, "slow")
+    page.click("#go >> text=Stop")
+    expect(page.locator(".a")).to_contain_text("Stopped.")
+    assert services.left.wait(5)
+    expect(page.locator("#go")).to_have_text("Ask")
+
+
+def test_conversations(page: Page, services: Services) -> None:
+    services.chats = [{"id": "conv_1", "metadata": {"title": "<b>Masses</b>"}}]
+    said = {"type": "output_text", "text": "Yes.", "annotations": []}
+    services.items = [
+        {"role": "user", "content": [{"type": "input_text", "text": "Is it heavy?"}]},
+        {"type": "message", "role": "assistant", "content": [said]},
+    ]
+    page.reload()
+    entry = page.locator("#list li")
+    expect(entry.locator("button").first).to_have_text("<b>Masses</b>")
+    entry.locator("button").first.click()
+    expect(page.locator(".q")).to_have_text("Is it heavy?")
+    expect(page.locator(".a .md")).to_have_text("Yes.")
+    entry.hover()
+    page.click("[aria-label^=Delete]")
+    page.click("dialog >> text=Cancel")
+    assert not [c for c in services.calls if c[0] == "DELETE"]
+    page.click("[aria-label^=Delete]")
+    page.click("#dialog-ok")
+    expect(page.locator("#list li")).to_have_count(0)
+    assert ("DELETE", "/v1/conversations/conv_1", None) in services.calls
+
+
+def test_on_a_phone(page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 740})
+    page.reload()
+    expect(page.locator(".eg h2")).to_be_visible()
+    ask(page)
+    page.click(".a .c")
+    expect(page.locator("#doc .lit")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= 360
+    page.keyboard.press("Escape")
+    page.click("#menu")
+    expect(page.locator("#nav")).to_be_visible()

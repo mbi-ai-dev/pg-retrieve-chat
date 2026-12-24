@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Research chat mock-up</title>
+<meta name="claude:search" content="Clickable mock-up of a chat page that answers questions from research papers. A person asks an example question, watches the answer appear, and opens each numbered source in a side panel that switches between text and PDF view, or browses the papers by topic. White page with a dark petrol conversation list and yellow highlights. All papers and numbers are invented.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111a1d);--ink:light-dark(#14201f,#e9efee);--soft:light-dark(#5a6765,#a3b1af);--line:light-dark(#d9dfdd,#2c3a3d);--side:light-dark(#0e3a44,#0a2229);--act:light-dark(#0b6275,#7fd0e2);--on:light-dark(#fff,#0a2229);--mark:light-dark(#ffe45c,#6b5a00);--fill:light-dark(#f3f5f2,#1a2629);--desk:light-dark(#dfe3df,#0b1214)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;display:grid;grid-template-columns:auto minmax(0,1fr) auto;overflow:hidden}
+button,textarea,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;background:none;cursor:pointer;border-radius:8px;padding:0 12px}
+:focus-visible{outline:3px solid #e0a800;outline-offset:1px}
+[hidden]{display:none!important}
+nav{grid-column:1}main{grid-column:2}aside{grid-column:3}
+nav{width:264px;background:var(--side);color:#fff;display:flex;flex-direction:column;padding:16px 12px;gap:8px}
+nav h1{font-size:20px;font-weight:600;margin:0 8px 8px}
+nav ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+nav li{display:flex;border-radius:8px}nav li.on,nav li:hover{background:#ffffff24}
+nav li button:first-child{flex:1;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav li input{flex:1;margin:4px;border:0;border-radius:6px;padding:0 8px;background:#fff;color:#14201f}
+nav small{padding:0 8px;font-size:13px;color:#cfe0e3}
+#new{background:#fff;color:#0e3a44;font-weight:600}
+#br{text-align:start;font-weight:500}#br:hover,#br.on{background:#ffffff24}
+.dots{width:44px;padding:0}
+main{display:flex;flex-direction:column;height:100%;overflow:hidden}
+header{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line)}
+header strong{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#talk{flex:1;overflow:auto;padding:24px 16px}
+.wrap{max-width:720px;margin:auto}
+.q{background:var(--fill);border-radius:14px;padding:12px 16px;margin:0 0 20px auto;width:fit-content;max-width:85%}
+.a{margin-bottom:36px}.a p{margin:12px 0}
+summary{cursor:pointer;color:var(--soft);min-height:44px;display:flex;align-items:center;gap:8px;width:fit-content}
+summary::before{content:"▸"}details[open] summary::before{content:"▾"}
+details ol{margin:0 0 12px;padding-inline-start:22px;color:var(--soft);font-size:15px}
+.c{min-height:28px;min-width:28px;padding:0 6px;margin:0 2px;background:var(--fill);border:1px solid var(--line);color:var(--act);font-size:14px;font-weight:600;line-height:1;vertical-align:1px}
+.c.on{background:var(--mark);color:var(--ink);border-color:transparent}
+.eq{overflow-x:auto;padding:6px 0;font-size:19px}
+.src{list-style:none;margin:16px 0 4px;padding:0;border-top:1px solid var(--line)}
+.src button{width:100%;display:flex;gap:12px;text-align:start;padding:10px 4px;border-radius:0;border-bottom:1px solid var(--line)}
+.src b{color:var(--act)}.src span{flex:1}.src i{font-style:normal;color:var(--soft);font-size:14px;white-space:nowrap}
+.act{color:var(--act);font-weight:500;padding-inline:4px;margin-inline-end:12px}
+.eg button{display:block;width:100%;text-align:start;border:1px solid var(--line);padding:12px 16px;margin-top:10px}.eg button:hover{background:var(--fill)}
+.eg h2{font-size:clamp(28px,4vw,38px);line-height:1.1;margin:6vh 0 8px;font-weight:600}
+form{padding:12px 16px 8px;border-top:1px solid var(--line)}
+form>#scope{max-width:720px}form>div{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--soft);border-radius:14px;padding:5px}
+textarea{flex:1;border:0;background:none;resize:none;height:44px;padding:10px;font-size:16px}textarea:focus{outline:0}form>div:focus-within{border-color:var(--act);box-shadow:0 0 0 1px var(--act)}
+.go{background:var(--act);color:var(--on);font-weight:600}
+form p:not(#scope){margin:6px auto 0;font-size:13px;color:var(--soft);text-align:center}
+aside{width:min(46vw,600px);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;height:100%;overflow:hidden}
+.top{padding:12px 16px;border-bottom:1px solid var(--line)}
+.top h2{font-size:17px;line-height:1.3;margin:0;font-weight:600}.top p{margin:2px 0 0;font-size:14px;color:var(--soft)}
+.top>div{display:flex;gap:8px;justify-content:space-between}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 16px;border-bottom:1px solid var(--line);font-size:15px}
+.tabs{display:flex;background:var(--fill);border-radius:10px;padding:3px}.tabs button{min-height:40px;border-radius:8px;color:var(--soft)}.tabs [aria-selected=true]{background:var(--act);color:var(--on);font-weight:600}.tabs button:disabled{opacity:.5;cursor:default}
+.pager{display:flex;align-items:center;margin-inline-start:auto}.pager button{width:44px;padding:0;font-size:22px}.pager button:disabled{opacity:.3}
+#doc{flex:1;overflow:auto;padding:20px 16px}
+#doc.pdf{background:var(--desk)}
+#doc h3{font-size:18px;margin:0 0 8px}#doc table{border-collapse:collapse;margin:12px 0;width:100%;font-size:15px}#doc td,#doc th{text-align:start;padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
+mark{background:var(--mark);color:inherit;padding:2px 3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.sheet{background:#fff;color:#111;max-width:480px;aspect-ratio:1/1.414;margin:auto;padding:9% 10%;font:12.5px/1.45 "Source Serif 4",Georgia,serif;box-shadow:0 2px 8px #0004;display:flex;flex-direction:column;overflow:hidden}
+.sheet table{font-size:12px!important;border-block:1.5px solid #111}.sheet td,.sheet th{border-color:#bbb!important}.sheet h3{font-size:15px!important}.sheet mark{background:none;padding:0}.sheet footer{margin-top:auto;text-align:center}
+.no{background:var(--fill);border-radius:12px;padding:20px}.no blockquote{margin:12px 0;font-family:"Source Serif 4",Georgia,serif}
+.no .w{display:block;width:100%;text-align:start;padding:12px 16px;margin-top:10px;background:var(--bg);border:1px solid var(--act);line-height:1.35}.no .w b{color:var(--act);display:block}.no .w span{font-size:14px;color:var(--soft)}
+#toast{position:fixed;inset:auto 16px 100px;margin:auto;width:fit-content;max-width:520px;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;z-index:9}
+.crumb{display:flex;flex-wrap:wrap;align-items:center;color:var(--soft);font-size:15px}.crumb button{color:var(--act);padding:0 6px}
+.tree{list-style:none;margin:0;padding:0}.tree .tree{padding-inline-start:26px}
+.tree div{display:flex;align-items:center;border-bottom:1px solid var(--line)}.tree .tw{width:44px;padding:0;flex:none;color:var(--soft)}
+.tree .nm{flex:1;text-align:start;padding:8px 4px;border-radius:0}.tree .nm:hover{color:var(--act)}.tree span{color:var(--soft);font-size:14px;padding-inline:8px;white-space:nowrap}
+.br h2{font-size:clamp(26px,3.6vw,34px);line-height:1.1;margin:4px 0 8px;font-weight:600}.br h3{font-size:18px;margin:28px 0 4px}
+.find{width:100%;height:44px;border:1px solid var(--soft);border-radius:10px;background:none;padding:0 14px;margin:12px 0;font-size:16px}
+.br .go{margin:8px 0}
+#scope{display:flex;align-items:center;gap:8px;width:fit-content;background:var(--mark);border-radius:8px;padding-inline-start:12px;margin-bottom:8px;font-size:15px}
+@media(max-width:1180px){nav{position:fixed;inset:0 auto 0 0;z-index:5;box-shadow:0 0 0 100vmax #0007}body.shut nav{display:none}}
+@media(min-width:1181px){body.shut nav{display:none}}
+@media(max-width:860px){aside{position:fixed;inset:0;width:auto;background:var(--bg);z-index:4}}
+</style></head><body class="shut">
+<nav id="nav" aria-label="Conversations"><h1>Research chat</h1><button id="new">New question</button><button id="br">Browse topics</button><ul id="list"></ul><small>Only you can see your conversations.</small></nav>
+<main><header><button id="menu" aria-label="Show or hide conversations">☰</button><strong id="name"></strong></header>
+<div id="talk" tabindex="-1"><div class="wrap" id="log"></div></div>
+<form id="f"><p id="scope" hidden><span id="sc"></span><button type="button" id="sx" aria-label="Search everything instead">✕</button></p><div class="wrap"><textarea id="ask" aria-label="Your question" placeholder="Ask a question"></textarea><button class="go" id="go">Ask</button></div><p>Mock-up: every paper, number and answer here is invented.</p></form></main>
+<aside id="side" aria-label="Source" hidden><div class="top"><div><h2 id="dt"></h2><button id="x" aria-label="Close source">✕</button></div><p id="dm"></p></div>
+<div class="bar"><div class="tabs" role="tablist"><button role="tab" id="tt">Text</button><button role="tab" id="tp">PDF</button></div><button class="act" id="orig">Open original ↗</button><div class="pager"><button id="pb" aria-label="Previous page">‹</button><span id="pn"></span><button id="pf" aria-label="Next page">›</button></div></div>
+<div id="doc" tabindex="0"></div></aside>
+<div id="toast" role="status" hidden></div>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tab='<table><tr><th>Tag</th><th>Data</th><th>Simulation</th></tr><tr><td>Loose</td><td>93.1 ± 0.2 %</td><td>93.4 ± 0.1 %</td></tr><tr><td>Tight</td><td>81.7 ± 0.3 %</td><td>82.9 ± 0.1 %</td></tr></table>';
+const docs={
+A:{t:'Muon tagging with the Larch detector',m:'Preprint, version 2',kind:'open',s:['1 Introduction','3 Method','4.2 Efficiency','5 Conclusions'],p:[
+'<h3>1 Introduction</h3><p>The Larch detector recorded 1.2 million muon pairs. We use them to measure how often a muon is recognised.</p><p>Two selections are studied, called loose and tight.</p>',
+'<h3>3 Method</h3><p><mark id="A2">One muon of each pair is identified strictly. The other is then used to test the selection, so the efficiency does not depend on the simulation.</mark></p><p>Background is subtracted with a fit to the pair mass.</p>',
+'<h3>4.2 Efficiency</h3><p>Table 3 compares the two selections.</p>'+tab+'<p><mark id="A3">The loose tag reaches 93.1 ± 0.2 % in data, close to the simulated 93.4 ± 0.1 %.</mark> The difference is larger for the tight tag.</p>',
+'<h3>5 Conclusions</h3><p>The efficiency is known to better than half a percent for both selections.</p>']},
+B:{t:'A combined fit of the Larch asymmetry data',m:'Journal article',kind:'closed',n:12,s:{7:'6 Results'},x:'… the combined asymmetry is 0.102 ± 0.004, where the error is mainly statistical …'},
+C:{t:'Business travel: what to do before you leave',m:'Institute website',kind:'web',s:['Before the trip'],p:['<h3>Before the trip</h3><p><mark id="C1">Submit the travel request at least two weeks before departure.</mark> Your group leader approves it.</p><p>Book only after the approval, because earlier costs are not refunded.</p>']}};
+const eq='<div class="eq"><math display="block"><mi>ε</mi><mo>=</mo><mfrac><msub><mi>N</mi><mtext>pass</mtext></msub><msub><mi>N</mi><mtext>all</mtext></msub></mfrac><mo>=</mo><mn>93.1</mn><mo>±</mo><mn>0.2</mn><mtext> %</mtext></math></div>';
+const ans=[
+{q:'How efficient is the loose muon tag?',st:['Searched: loose muon tag efficiency','Read: Muon tagging with the Larch detector, section 4.2','Read: the same paper, section 3'],src:[['A',3],['A',2]],h:['<p>The loose tag recognises <strong>93.1 ± 0.2 %</strong> of muons in data. The simulation gives almost the same, 93.4 ± 0.1 % [1].</p>',eq,'<p>The measurement does not rely on the simulation: one muon of each pair is identified strictly, and the other tests the selection [2].</p>']},
+{q:'What is the combined asymmetry?',st:['Searched: combined asymmetry fit','Read: A combined fit of the Larch asymmetry data, section 6'],src:[['B',7]],h:['<p>The combined fit gives an asymmetry of <strong>0.102 ± 0.004</strong> [1].</p>','<p>The error is mainly statistical. This article is restricted, so only a short excerpt can be shown here.</p>']},
+{q:'What must I do before a business trip?',st:['Searched: business trip, travel request','Read: Business travel, Before the trip'],src:[['C',1]],h:['<p>Submit a travel request at least <strong>two weeks before</strong> you leave [1].</p>','<p>Wait for the approval before you book, because earlier costs are not refunded [1].</p>']}];
+const none={st:['Searched the collections'],src:[],h:['<p>This mock-up only knows its three example questions. The real assistant would search all papers and pages that you may read.</p>']};
+const T={root:{n:'All topics',c:['det','phy','ins'],i:'Papers and institute pages, ordered by topic.'},
+det:{n:'Detector and methods',c:['mu','bt'],i:'How particles are recognised and measured.'},mu:{n:'Muon identification',c:[],d:['A'],i:'Selections that recognise muons, and how often they succeed. The efficiency is measured with muon pairs.'},bt:{n:'Background subtraction',c:[],d:['A'],i:'Ways to remove events that only look like the signal.'},
+phy:{n:'Physics results',c:['as','cf'],i:'Published measurements and their combinations.'},as:{n:'Asymmetries',c:[],d:['B'],i:'Differences between forward and backward production.'},cf:{n:'Combined fits',c:[],d:['B'],i:'Several measurements fitted together.'},
+ins:{n:'Working at the institute',c:['tr'],i:'Practical advice for staff and guests.'},tr:{n:'Travel',c:[],d:['C'],i:'Requests, bookings and refunds.'}};
+const up=k=>Object.keys(T).find(p=>T[p].c.includes(k)),under=k=>[...new Set([...(T[k].d||[]),...T[k].c.flatMap(under)])],num=k=>{const n=under(k).length;return n+(n==1?' document':' documents')};
+let mode='chat',node='root',scope=null,out=['det','phy'],find='';
+let chats=[{n:'Loose muon tag',t:[{q:ans[0].q,a:ans[0],k:3}]},{n:'Combined asymmetry',t:[{q:ans[1].q,a:ans[1],k:2}]},{n:'Before a business trip',t:[{q:ans[2].q,a:ans[2],k:2}]}],cur=0,view='text',open=null,timer=0,edit=-1,tt=0;
+const say=s=>{$('toast').textContent=s;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,4500)};
+const where=([d,p])=>docs[d].kind=='web'?'Web page':'PDF page '+p;
+const inside=a=>!scope||a.src.every(s=>under(scope).includes(s[0]));
+const list=()=>{$('list').innerHTML=chats.map((c,i)=>`<li class="${i==cur&&mode=='chat'?'on':''}">${i==edit?`<input id="ren" aria-label="New name" value="${esc(c.n)}">`:`<button data-c="${i}">${esc(c.n)}</button>`}<button class="dots" data-r="${i}" aria-label="Rename ${esc(c.n)}">✎</button><button class="dots" data-d="${i}" aria-label="Delete ${esc(c.n)}">✕</button></li>`).join('');const r=$('ren');if(r){r.focus();r.select();const end=ok=>{if(edit<0)return;if(ok&&r.value.trim())chats[edit].n=r.value.trim();edit=-1;draw()};r.onkeydown=e=>{if(e.key=='Enter')end(1);if(e.key=='Escape')end(0)};r.onblur=()=>end(1)}};
+const turn=(t,i)=>{const a=t.a,busy=t.k<a.h.length&&!t.stop;const on=n=>open&&a.src[n-1]&&open.d==a.src[n-1][0]&&open.from==a.src[n-1][1];
+return`<div class="q">${esc(t.q)}</div><div class="a"><details ${t.k<1?'open':''}><summary>${t.k<1?'Working':a.st.length+' steps'}</summary><ol>${a.st.slice(0,t.k<1?t.s:99).map(s=>`<li>${s}</li>`).join('')}</ol></details>${a.h.slice(0,t.k).join('').replace(/\[(\d)\]/g,(m,n)=>`<button class="c ${on(n)?'on':''}" data-t="${i}" data-s="${n-1}" aria-label="Source ${n}">${n}</button>`)}${t.stop?'<p><em>Stopped. The answer is incomplete.</em></p>':''}${busy?'':`${a.src.length?`<ul class="src">${a.src.map((s,n)=>`<li><button data-t="${i}" data-s="${n}"><b>${n+1}</b><span>${docs[s[0]].t}</span><i>${where(s)}</i></button></li>`).join('')}</ul>`:''}<button class="act" data-copy="${i}">Copy answer with sources</button>`}</div>`};
+const draw=()=>{list();$('br').className=mode=='browse'?'on':'';$('f').hidden=mode=='browse';$('scope').hidden=!scope;$('sc').textContent=scope?'Only in: '+T[scope].n:'';
+if(mode=='browse'){$('name').textContent='Browse topics';$('log').innerHTML=browse();const f=$('find');if(f)f.oninput=()=>{find=f.value;$('hits').innerHTML=hits()};return}
+const c=chats[cur];$('name').textContent=c?c.n:'New question';
+$('log').innerHTML=c?c.t.map(turn).join(''):`<div class="eg"><h2>What would you like to know?</h2><p>I search the papers and institute pages that you may read.</p>${ans.map((a,i)=>inside(a)?`<button data-e="${i}">${a.q}</button>`:'').join('')}</div>`;$('go').textContent=timer?'Stop':'Ask'};
+const branch=k=>`<ul class="tree">${T[k].c.map(c=>`<li><div>${T[c].c.length?`<button class="tw" data-x="${c}" aria-expanded="${out.includes(c)}" aria-label="Subtopics of ${T[c].n}">${out.includes(c)?'▾':'▸'}</button>`:'<span class="tw"></span>'}<button class="nm" data-k="${c}">${T[c].n}</button><span>${num(c)}</span></div>${out.includes(c)?branch(c):''}</li>`).join('')}</ul>`;
+const hits=()=>{const f=find.trim().toLowerCase(),k=Object.keys(T).filter(k=>k!='root'&&T[k].n.toLowerCase().includes(f));return !f?branch('root'):k.length?`<ul class="tree">${k.map(c=>`<li><div><button class="nm" data-k="${c}">${T[c].n}</button><span>${T[up(c)].n}</span></div></li>`).join('')}</ul>`:'<p>No topic has this name.</p>'};
+const browse=()=>{const N=T[node],way=[];for(let k=up(node);k;k=up(k))way.unshift(k);
+return`<div class="br">${way.length?`<div class="crumb">${way.map(k=>`<button data-k="${k}">${T[k].n}</button>›`).join('')}</div>`:''}<h2>${N.n}</h2><p>${N.i}</p>${node=='root'?`<input class="find" id="find" type="search" placeholder="Find a topic" aria-label="Find a topic" value="${esc(find)}"><div id="hits">${hits()}</div>`:`<button class="go" data-a="${node}">Ask about this topic</button>${N.c.length?`<h3>Subtopics</h3>${branch(node)}`:''}<h3>Documents</h3><ul class="src">${under(node).map(d=>`<li><button data-v="${d}"><span>${docs[d].t}</span><i>${docs[d].m}</i></button></li>`).join('')}</ul>`}</div>`};
+const page=()=>{$('side').hidden=!open;if(!open)return;const D=docs[open.d],p=open.p,web=D.kind=='web',cl=D.kind=='closed',n=cl?D.n:D.p.length,pdf=view=='pdf'&&!web;
+$('dt').textContent=D.t;$('dm').textContent=[cl?D.s[p]:D.s[p-1],D.m].filter(Boolean).join(', ');
+$('tt').setAttribute('aria-selected',!pdf);$('tp').setAttribute('aria-selected',pdf);$('tp').disabled=web;$('orig').hidden=cl;
+$('pn').textContent=web?'Web page':`PDF page ${p} of ${n}`;$('pb').hidden=$('pf').hidden=web||cl;$('pb').disabled=p<2;$('pf').disabled=p>=n;
+$('doc').className=pdf&&!cl?'pdf':'';
+$('doc').innerHTML=cl?`<div class="no"><strong>${pdf?'The PDF cannot be shown here':'The full text cannot be shown here'}</strong>${pdf?'':`<blockquote><mark>${D.x}</mark></blockquote>`}<p>You may still have access through your institute. Look for page ${p}, section “${D.s[p]}”.</p><button class="w" data-o="the publisher’s page for this article"><b>Open at the publisher ↗</b><span>Uses the access of your own institute</span></button><button class="w" data-o="the CERN Library sign-in and then the article"><b>CERN Library remote access ↗</b><span>Sign in with your CERN account</span></button></div>`:pdf?`<div class="sheet">${D.p[p-1]}<footer>${p}</footer></div>`:D.p[p-1];
+$('doc').scrollTop=0};
+const show=(d,p)=>{open={d,p,from:p};page();draw()};
+const run=q=>{const a=ans.find(x=>inside(x)&&x.q.toLowerCase()==q.toLowerCase())||none;if(cur<0){chats.unshift({n:q.length>32?q.slice(0,31)+'…':q,t:[]});cur=0}const c=chats[cur],t={q,a,k:0,s:1};c.t.push(t);$('ask').value='';
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+timer=setInterval(()=>{t.s<a.st.length?t.s++:t.k++;if(t.k>=a.h.length)halt();if(chats[cur]==c){draw();$('talk').scrollTop=1e6}},still?300:800);draw();$('talk').scrollTop=1e6};
+const halt=()=>{clearInterval(timer);timer=0};
+const stop=()=>{if(!timer)return;halt();for(const c of chats)for(const t of c.t)if(t.k<t.a.h.length)t.stop=true};
+const narrow=()=>innerWidth<1181;
+$('f').onsubmit=e=>{e.preventDefault();if(timer){stop();draw();return}const q=$('ask').value.trim();if(q)run(q)};
+$('ask').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();if(!timer)$('f').requestSubmit()}};
+const go=k=>{stop();mode='browse';node=k;open=null;page();draw();$('talk').scrollTop=0;if(narrow())document.body.classList.add('shut')};
+$('br').onclick=()=>go('root');$('sx').onclick=()=>{scope=null;draw()};
+$('menu').onclick=()=>document.body.classList.toggle('shut');
+$('new').onclick=()=>{stop();mode='chat';scope=null;cur=-1;open=null;page();draw();if(narrow())document.body.classList.add('shut');$('ask').focus()};
+$('x').onclick=()=>{open=null;page();draw()};
+$('tt').onclick=()=>{view='text';page()};$('tp').onclick=()=>{view='pdf';page()};
+$('pb').onclick=()=>{open.p--;page()};$('pf').onclick=()=>{open.p++;page()};
+$('orig').onclick=()=>say('The real page would open the original in a new tab.');
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&open&&edit<0){open=null;page();draw()}});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b){if(narrow()&&!e.target.closest('nav'))document.body.classList.add('shut');return}const v=b.dataset;
+if(v.k)go(v.k);
+else if(v.x){out=out.includes(v.x)?out.filter(k=>k!=v.x):[...out,v.x];draw()}
+else if(v.a){mode='chat';cur=-1;scope=v.a;open=null;page();draw();$('ask').focus()}
+else if(v.v)show(v.v,docs[v.v].kind=='closed'?7:1);
+else if(v.c){stop();mode='chat';scope=null;cur=+v.c;open=null;page();draw();if(narrow())document.body.classList.add('shut')}
+else if(v.r){edit=+v.r;list()}
+else if(v.d){stop();const i=+v.d,gone=chats.splice(i,1)[0];if(i==cur){cur=chats.length?0:-1;open=null;page()}else if(i<cur)cur--;draw();say('Deleted “'+gone.n+'”. The real page would ask first.')}
+else if(v.e)run(ans[v.e].q)
+else if(v.s){const s=chats[cur].t[v.t].a.src[v.s];show(...s)}
+else if(v.o)say('The real page would open '+v.o+' in a new tab.')
+else if(v.copy){const a=chats[cur].t[v.copy].a,x=document.createElement('div');x.innerHTML=a.h.join('\n\n');navigator.clipboard.writeText(x.textContent.trim()+'\n\n'+a.src.map((s,n)=>`[${n+1}] ${docs[s[0]].t}, ${where(s)}`).join('\n')).then(()=>say('Copied.'),()=>say('Copying is not allowed in this view.'))}});
+const hot=self.claude?.hot;hot?.snapshot?.(()=>({chats,cur,open,view,mode,node,scope,ask:$('ask').value}));
+const start=d=>{if(d?.chats){({chats,cur,open,view,mode,node,scope}=d);for(const c of chats)for(const t of c.t)if(t.k<t.a.h.length)t.stop=true;$('ask').value=d.ask||''}else if(innerWidth>860)open={d:'A',p:3,from:3};if(!narrow())document.body.classList.remove('shut');page();draw()};
+hot?.ready?hot.ready(start):start(hot?.data);
+}</script></body></html>
