@@ -31,6 +31,7 @@ const json = async (...args) => (await call(...args)).json();
 const part = encodeURIComponent;
 
 export const session = () => json("GET", "/api/session");
+export const signOut = () => json("POST", "/auth/logout", {});
 export const conversations = (after) =>
   json("GET", "/api/conversations" + (after ? `?after=${part(after)}` : ""));
 export const rename = (id, title) => json("POST", `/api/conversations/${part(id)}`, { title });

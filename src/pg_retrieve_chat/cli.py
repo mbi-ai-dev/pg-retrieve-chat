@@ -9,7 +9,10 @@ import sys
 from collections.abc import Sequence
 
 from pg_retrieve_chat import __version__
-from pg_retrieve_chat.config import ConfigError, load_config
+from pg_retrieve_chat.access import TestMode
+from pg_retrieve_chat.config import Config, ConfigError, load_config
+
+SECRET_VAR = "PG_RETRIEVE_CHAT_CLIENT_SECRET"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -24,21 +27,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
 
+def _access(config: Config, port: int) -> TestMode | str:
+    """The client secret for the sign-in, or the test mode; never both."""
+    token, secret = os.environ.get("PG_RETRIEVE_TOKEN"), os.environ.get(SECRET_VAR)
+    if config.sign_in:
+        if token:
+            raise ConfigError("PG_RETRIEVE_TOKEN (test mode) and sign_in exclude each other")
+        if not secret:
+            raise ConfigError(f"{SECRET_VAR} is not set")
+        return secret
+    if not token:
+        raise ConfigError("configure sign_in, or set PG_RETRIEVE_TOKEN for the test mode")
+    key = os.environ.get("PG_RETRIEVE_CHAT_KEY") or secrets.token_urlsafe(24)
+    print("Test mode: everyone with this address acts with the rights of the one token.")
+    print(f"  http://localhost:{port}/?key={key}", flush=True)
+    return TestMode(token, key)
+
+
 def _serve() -> int:
     import uvicorn
 
     from pg_retrieve_chat.app import create_app
 
     config = load_config()
-    token = os.environ.get("PG_RETRIEVE_TOKEN")
-    if not token:
-        raise ConfigError("PG_RETRIEVE_TOKEN is not set; sign-in is not built yet")
-    key = os.environ.get("PG_RETRIEVE_CHAT_KEY") or secrets.token_urlsafe(24)
     host, port = config.server.host, config.server.port
-    print("Test mode: everyone with this address acts with the rights of the one token.")
-    print(f"  http://localhost:{port}/?key={key}", flush=True)
+    access = _access(config, port)
     uvicorn.run(
-        create_app(config, token=token, key=key),
+        create_app(config, access),
         host=host,
         port=port,
         access_log=False,  # the first address holds the key

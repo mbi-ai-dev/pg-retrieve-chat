@@ -101,8 +101,9 @@ def test_the_browser_may_load_only_what_is_ours(client: httpx2.Client) -> None:
 def test_a_service_that_is_down(services: Services) -> None:
     from conftest import configuration, serve
 
+    from pg_retrieve_chat.access import TestMode
     from pg_retrieve_chat.app import create_app
 
-    with serve(create_app(configuration("http://127.0.0.1:9"), token="t", key=KEY)) as url:
+    with serve(create_app(configuration("http://127.0.0.1:9"), TestMode("t", KEY))) as url:
         answer = httpx2.get(f"{url}/api/session", cookies={"pg_retrieve_chat_test": KEY})
     assert (answer.status_code, answer.json()["error"]["code"]) == (502, "unavailable")

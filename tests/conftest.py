@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import socket
 import threading
 import time
@@ -17,7 +18,9 @@ import pytest
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from playwright.sync_api import Browser, Error, sync_playwright
 
+from pg_retrieve_chat.access import TestMode
 from pg_retrieve_chat.app import create_app
 from pg_retrieve_chat.config import Config
 
@@ -33,6 +36,7 @@ class Services:
     text: str = "The mass is 12.4 kg [s1]."
     items: list[Any] = field(default_factory=list)
     chats: list[Any] = field(default_factory=list)
+    collections: list[Any] = field(default_factory=lambda: [{"name": "papers/widgets"}])
 
     def app(self) -> FastAPI:
         app = FastAPI()
@@ -50,6 +54,8 @@ class Services:
             await self.record(request)
             if path == "v1/models":
                 return {"data": [{"id": "widgets"}]}
+            if path == "v1/collections":
+                return {"collections": self.collections}
             if "documents/" in path:
                 return page_of(path, int(request.query_params["pages"]))
             if self.items and path.endswith("/items"):
@@ -130,9 +136,10 @@ def answer(text: str, *, broken: bool = False) -> Iterator[dict[str, Any]]:
 
 
 @contextmanager
-def serve(app: FastAPI) -> Iterator[str]:
+def serve(app: FastAPI, port: int = 0) -> Iterator[str]:
     sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", port))
     server = uvicorn.Server(uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=1))
     thread = threading.Thread(target=lambda: asyncio.run(server.serve([sock])), daemon=True)
     thread.start()
@@ -172,7 +179,7 @@ def services() -> Iterator[Services]:
 
 @pytest.fixture
 def chat(services: Services) -> Iterator[str]:
-    with serve(create_app(configuration(services.url), token="the-token", key=KEY)) as url:
+    with serve(create_app(configuration(services.url), TestMode("the-token", KEY))) as url:
         yield url
 
 
@@ -182,3 +189,16 @@ def client(chat: str) -> Iterator[httpx2.Client]:
     with httpx2.Client(base_url=chat, headers={"origin": chat}, follow_redirects=True) as c:
         assert c.get("/", params={"key": KEY}).status_code == 200
         yield c
+
+
+@pytest.fixture(scope="session")
+def browser() -> Iterator[Browser]:
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Error:
+            if os.environ.get("PGC_TEST_REQUIRE_BROWSER"):
+                raise
+            pytest.skip("no browser: uv run playwright install chromium-headless-shell")
+        yield browser
+        browser.close()

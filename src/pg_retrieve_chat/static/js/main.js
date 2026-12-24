@@ -42,6 +42,34 @@ const button = (text, props, label) => {
   return b;
 };
 
+// sign-in: what was typed survives it ----------------------------------------------------
+
+const DRAFT = "pg-retrieve-chat.draft";
+let asking = false;
+
+async function signInAgain() {
+  if (asking) return;
+  asking = true;
+  if (await dialog("Your sign-in has ended. Your question is kept.", "Sign in")) {
+    try { sessionStorage.setItem(DRAFT, $("ask").value); } catch { /* not allowed */ }
+    location.href = "/auth/login";
+  }
+  asking = false;
+}
+
+function draft() {
+  try {
+    const kept = sessionStorage.getItem(DRAFT);
+    sessionStorage.removeItem(DRAFT);
+    return kept || "";
+  } catch { return ""; }
+}
+
+async function signOut() {
+  stop();
+  location.href = (await api.signOut()).address;
+}
+
 // conversations -------------------------------------------------------------------------
 
 const title = (c) => c.metadata?.title || "Conversation";
@@ -98,7 +126,8 @@ function fresh() {
   const h = document.createElement("h2");
   h.textContent = settings.page.question;
   const p = document.createElement("p");
-  p.textContent = settings.page.intro;
+  p.textContent = settings.can_read ? settings.page.intro
+    : "You are signed in, but there are no documents yet that you may read. Please ask for access.";
   box.append(h, p, ...settings.page.examples.map((q) => button(q, { onclick: () => ask(q) })));
   $("log").replaceChildren(box);
   drawList();
@@ -168,7 +197,8 @@ async function ask(question) {
         ? "Another answer in this conversation is still being written. Please try again in a moment."
         : error instanceof api.CallError ? error.message : "The connection was lost. The answer is incomplete." } });
       if (mine === view && !$("ask").value) { $("ask").value = question; size(); }
-      if (!(error instanceof api.CallError)) console.error(error);
+      if (error.code === "signed_out") signInAgain();
+      else if (!(error instanceof api.CallError)) console.error(error);
     }
   } finally {
     running = null;
@@ -213,7 +243,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && source.isOpen() && !$("dialog").open) source.close();
 });
 window.addEventListener("unhandledrejection", (e) => {
-  if (e.reason instanceof api.CallError) { e.preventDefault(); say(e.reason.message); }
+  if (!(e.reason instanceof api.CallError)) return;
+  e.preventDefault();
+  if (e.reason.code === "signed_out") signInAgain();
+  else say(e.reason.message);
 });
 
 try {
@@ -221,10 +254,16 @@ try {
   document.title = $("brand").textContent = settings.page.title;
   $("notice").textContent = settings.page.notice;
   $("test").hidden = !settings.test_mode;
+  $("user").hidden = settings.test_mode;
+  $("user-name").textContent = settings.name;
+  $("sign-out").onclick = signOut;
   source.setup(settings);
   if (!narrow()) document.body.classList.remove("shut");
   fresh();
+  $("ask").value = draft();
+  size();
   await loadList();
 } catch (error) {
-  $("log").textContent = error.message;
+  if (error.code === "signed_out") location.href = "/auth/login";
+  else $("log").textContent = error.message;
 }

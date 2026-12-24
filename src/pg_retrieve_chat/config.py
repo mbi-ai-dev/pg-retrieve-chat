@@ -9,11 +9,19 @@ import os
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Self
 from urllib.parse import urlsplit
 
 import yaml
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 CONFIG_FILE_VAR = "PG_RETRIEVE_CHAT_CONFIG"
 
@@ -56,6 +64,24 @@ class Section(BaseModel):
 class ServerConfig(Section):
     host: str = "0.0.0.0"
     port: int = Field(8080, ge=1, le=65535)
+    public_url: Address | None = None
+
+
+class SignInConfig(Section):
+    """The sign-in service (OIDC). The client secret comes from the environment."""
+
+    issuer: Address
+    client_id: str
+    scope: str = "openid"
+    idle_minutes: float = Field(120, gt=0)
+    max_hours: float = Field(10, gt=0)
+
+    @field_validator("scope")
+    @classmethod
+    def _openid(cls, value: str) -> str:
+        if "openid" not in value.split():
+            raise ValueError("must contain openid")
+        return value
 
 
 class ServiceConfig(Section):
@@ -83,10 +109,23 @@ class Config(Section):
     server: ServerConfig = ServerConfig()
     agent: ServiceConfig
     core: ServiceConfig
+    turn_seconds: float = Field(300, gt=0)
+    """The agent's time limit for one answer; a token must last as long."""
+    sign_in: SignInConfig | None = None
     page: PageConfig = PageConfig()
     pdf_sites: list[Annotated[str, AfterValidator(_pdf_site)]] = []
     library_access: list[LibraryAccess] = []
     open_rights: list[str] = []
+
+    @model_validator(mode="after")
+    def _reachable(self) -> Self:
+        if self.sign_in:
+            parts = urlsplit(self.server.public_url or "")
+            if parts.path or not parts.netloc:
+                raise ValueError("sign_in needs server.public_url, an address without a path")
+            if parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1"):
+                raise ValueError("server.public_url must be https")
+        return self
 
 
 def load_config(env: Mapping[str, str] | None = None) -> Config:

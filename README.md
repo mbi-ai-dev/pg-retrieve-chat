@@ -4,11 +4,13 @@ The chat page on top of [pg-retrieve-agent](https://github.com/mbi-ai-dev/pg-ret
 ask questions about a document collection, watch the answer appear, and check every source as
 text or in the original PDF, at the cited page.
 
-**State:** first local version. Sign-in is not built yet, so it runs only in test mode, in which
-everybody who has the start address acts with the rights of one token. The design is in
-`docs/spec.md`, a clickable mock-up in `mockup/index.html`.
+**State:** in development, not deployed yet. The design is in `docs/spec.md`, a clickable mock-up
+in `mockup/index.html`.
 
 ## Run it locally
+
+In test mode everybody who has the start address acts with the rights of one token. Never make
+such a service reachable by others.
 
 It needs a running pg-retrieve (0.4 or later) and pg-retrieve-agent (0.1.0rc2 or later).
 
@@ -27,6 +29,21 @@ pdf_sites: ["https://arxiv.org/pdf/"]
 export PG_RETRIEVE_CHAT_CONFIG=chat.yaml PG_RETRIEVE_TOKEN=...   # a token that may only read
 uv run pg-retrieve-chat serve                                    # prints the address to open
 ```
+
+## Sign-in
+
+With OIDC everybody acts with their own account. Register `<public_url>/auth/callback` as return
+address of a confidential client, and list the client in the `audiences` of pg-retrieve.
+
+```yaml
+server: {public_url: "https://chat.example.org"}
+sign_in: {issuer: "https://id.example.org/realms/main", client_id: chat}
+turn_seconds: 300   # at least the agent's limit for a turn
+```
+
+The client secret comes from `PG_RETRIEVE_CHAT_CLIENT_SECRET`; `PG_RETRIEVE_TOKEN` must not be set.
+Sessions are kept in memory: run one replica only. Who may sign in is decided at the sign-in
+service, who may read what in pg-retrieve.
 
 ## Development
 
