@@ -1,7 +1,7 @@
 # pg-retrieve-chat: specification
 
-Status: **draft, 2026-12-24.** Step 1 of section 10 is built (test mode, without the topic
-browser). "Proposed" marks choices that need a decision; section 11 lists them together with
+Status: **draft, 2026-12-24.** Steps 1 (without the topic
+browser) and 2 of section 10 are built. "Proposed" marks choices that need a decision; section 11 lists them together with
 what is still to be checked.
 
 ## 1. Purpose and scope
@@ -118,21 +118,30 @@ The chat shows the browser only when the deployment provides topics.
 
 OIDC, authorization code flow with PKCE and a client secret, done by the chat server.
 
-- **One application for the whole chain (proposed).** The sign-in service issues the access
+- **One application for the whole chain.** The sign-in service issues the access
   token for the chat's own client. The core lists that client in its `audiences`, the agent
   passes the token on unchanged. No token exchange is needed. The documentation of CERN's
   sign-in service describes this pattern ("multiple audiences accepted by backend") and names
-  the client as `aud` of a token.
+  the client as `aud` of a token. Tried on 2026-12-24 with a real account: the token has the
+  client as `aud`, the core accepts it, it lasts 20 minutes, and it can be renewed for about
+  8 hours with a new refresh token each time.
+- **Checks at sign-in.** `state` is bound to the browser by a cookie of ten minutes and works
+  once. The ID token comes straight from the service over TLS; its issuer, audience, expiry and
+  `nonce` are checked, but not its signature (OpenID Connect Core 3.1.3.7). The core checks the
+  signature of every access token.
 - **The session** is a random id in a cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, prefix
   `__Host-`. The tokens stay in the memory of the chat server.
-- **Sessions in memory (proposed).** This needs no database, but allows only one replica, and a
+- **Sessions in memory.** This needs no database, but allows only one replica, and a
   restart signs everybody out. While the user is still signed in at the sign-in service, that
   should cost one redirect and no password. Conversations are not affected.
 - **Renewal.** The agent uses the token during a whole turn. Before a turn, the server renews
-  a token that would expire within the agent's time limit for a turn. If that fails, the user
-  signs in again, and the page keeps the question that was typed.
+  a token that would expire within the agent's time limit for a turn. Calls at the same
+  time renew only once. If the service refuses, the user signs in again, and the page keeps the
+  question that was typed (in the storage of that browser tab, until it is read back). If the
+  service does not answer, the session stays.
 - **End.** A session ends after `session.idle_minutes` without use, after
-  `session.max_hours`, or on signing out, which also signs out at the sign-in service.
+  `session.max_hours`, or on signing out, which revokes the refresh token and leads
+  to the sign-out page of the sign-in service.
 - **Test mode.** One fixed core token from the environment (`PG_RETRIEVE_TOKEN`) replaces the
   sign-in. The server refuses to start when both are configured, and the page says that it is
   in test mode. Every visitor then acts with that token's rights and sees the same

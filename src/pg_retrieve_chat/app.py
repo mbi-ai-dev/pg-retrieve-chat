@@ -1,11 +1,9 @@
-"""The chat server (docs/spec.md 2, 5 and 6): the page, and a fixed list of calls.
-
-Only the test mode exists so far: every call is made with one core token from the
-environment, and a start key in the first address keeps out others on the same machine.
-"""
+"""The chat server (docs/spec.md 2, 5 and 6): the page, and a fixed list of calls."""
 
 from __future__ import annotations
 
+import asyncio
+import html
 import json
 import logging
 import re
@@ -21,6 +19,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (
     FileResponse,
+    HTMLResponse,
     JSONResponse,
     RedirectResponse,
     Response,
@@ -29,12 +28,15 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from pg_retrieve_chat.access import SignedOutError, SignIn, SignInError, TestMode
 from pg_retrieve_chat.config import Config
 
 log = logging.getLogger("pg_retrieve_chat")
 
 STATIC = Path(__file__).parent / "static"
-COOKIE = "pg_retrieve_chat_test"
+TEST_COOKIE = "pg_retrieve_chat_test"
+COOKIE = "__Host-pg-retrieve-chat"
+LOGIN_COOKIE = "__Host-pg-retrieve-chat-login"
 ID = r"^[A-Za-z0-9_-]{1,100}$"
 COLLECTION = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*")
 DOC_ID = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._:-]*")
@@ -77,27 +79,35 @@ def problem(status: int, message: str, code: str | None = None) -> JSONResponse:
     return JSONResponse({"error": {"message": message, "code": code}}, status)
 
 
-def create_app(config: Config, *, token: str, key: str) -> FastAPI:
-    """Build the application in test mode: `token` for all calls, `key` to get in."""
-    headers = {"Authorization": f"Bearer {token}"}
+def create_app(config: Config, access: TestMode | str) -> FastAPI:
+    """Build the application. `access` is the test mode, or the client secret for sign-in."""
     security = {
         "Content-Security-Policy": policy(config),
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "no-cache",
     }
+    test = access if isinstance(access, TestMode) else None
+    if (test is None) != (config.sign_in is not None):
+        raise ValueError("either sign_in or the test mode")
+    if config.server.public_url and config.server.public_url.startswith("https://"):
+        security["Strict-Transport-Security"] = "max-age=31536000"
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with (
             httpx2.AsyncClient(
-                base_url=config.agent.url, headers=headers, timeout=config.agent.timeout_seconds
+                base_url=config.agent.url, timeout=config.agent.timeout_seconds
             ) as agent,
             httpx2.AsyncClient(
-                base_url=config.core.url, headers=headers, timeout=config.core.timeout_seconds
+                base_url=config.core.url, timeout=config.core.timeout_seconds
             ) as core,
+            httpx2.AsyncClient(timeout=20) as issuer,
         ):
             app.state.agent, app.state.core = agent, core
+            if config.sign_in and isinstance(access, str):
+                public = config.server.public_url or ""
+                app.state.sign_in = SignIn(config.sign_in, public, access, issuer)
             yield
 
     app = FastAPI(
@@ -114,20 +124,48 @@ def create_app(config: Config, *, token: str, key: str) -> FastAPI:
         return response
 
     def _refused(request: Request) -> Response | None:
-        if request.url.path == "/health":
+        path = request.url.path
+        if path == "/health":
             return None
-        given = request.query_params.get("key") if request.url.path == "/" else None
-        if not secrets.compare_digest((request.cookies.get(COOKIE) or given or "").encode(),
-                                      key.encode()):  # fmt: skip
-            return problem(401, "Open the address with the key that was shown at the start.")
+        if test:
+            given = request.query_params.get("key") if path == "/" else None
+            shown = request.cookies.get(TEST_COOKIE) or given or ""
+            if not secrets.compare_digest(shown.encode(), test.key.encode()):
+                return problem(401, "Open the address with the key that was shown at the start.")
         if request.method not in ("GET", "HEAD") and not _same_origin(request):
             return problem(403, "This call must come from the page itself.")
         return None
 
+    def _same_origin(request: Request) -> bool:
+        origin = request.headers.get("origin")
+        if config.server.public_url:
+            return origin == config.server.public_url
+        return origin is not None and urlsplit(origin).netloc == request.headers.get("host")
+
+    async def bearer(request: Request, seconds: float = 0) -> dict[str, str]:
+        """The header for a call in the name of the user, good for so many seconds."""
+        token = (
+            test.token
+            if test
+            else await request.app.state.sign_in.token(request.cookies.get(COOKIE), seconds)
+        )
+        return {"Authorization": f"Bearer {token}"}
+
+    @app.exception_handler(SignedOutError)
+    async def signed_out(request: Request, exc: SignedOutError) -> Response:
+        return problem(401, "Please sign in again.", "signed_out")
+
+    @app.exception_handler(SignInError)
+    async def not_signed_in(request: Request, exc: SignInError) -> Response:
+        return plain(400, "The sign-in did not work", str(exc))
+
     @app.exception_handler(httpx2.HTTPError)
     async def unreachable(request: Request, exc: httpx2.HTTPError) -> Response:
         log.warning("a service did not answer: %s", type(exc).__name__)
-        return problem(502, "The service does not answer. Please try again later.", "unavailable")
+        message = "The service does not answer. Please try again later."
+        if request.url.path.startswith("/auth/") and request.method == "GET":
+            return plain(502, "The sign-in did not work", message)
+        return problem(502, message, "unavailable")
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> Response:
@@ -145,11 +183,19 @@ def create_app(config: Config, *, token: str, key: str) -> FastAPI:
 
     @app.get("/")
     async def page(request: Request) -> Response:
-        if "key" in request.query_params:  # out of the address bar and the history
+        if test and "key" in request.query_params:  # out of the address bar and the history
             response: Response = RedirectResponse("/", 303)
-            response.set_cookie(COOKIE, key, httponly=True, samesite="strict")
+            response.set_cookie(TEST_COOKIE, test.key, httponly=True, samesite="strict")
             return response
+        if not test:
+            try:
+                request.app.state.sign_in.session(request.cookies.get(COOKIE))
+            except SignedOutError:
+                return RedirectResponse("/auth/login", 303)
         return FileResponse(STATIC / "index.html")
+
+    if not test:
+        _add_sign_in(app)
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -157,12 +203,20 @@ def create_app(config: Config, *, token: str, key: str) -> FastAPI:
 
     @app.get("/api/session")
     async def session(request: Request) -> Response:
-        answer = await request.app.state.agent.get("/v1/models")
-        if answer.status_code != 200:
-            return relay(answer)
+        headers = await bearer(request)
+        answer, readable = await asyncio.gather(
+            request.app.state.agent.get("/v1/models", headers=headers),
+            request.app.state.core.get("/v1/collections", headers=headers),
+        )
+        for found in (answer, readable):
+            if found.status_code != 200:
+                return relay(found)
+        name = "" if test else request.app.state.sign_in.session(request.cookies.get(COOKIE)).name
         return JSONResponse(
             {
-                "test_mode": True,
+                "test_mode": test is not None,
+                "name": name,
+                "can_read": bool(readable.json()["collections"]),
                 "agents": [m["id"] for m in answer.json()["data"]],
                 "page": config.page.model_dump(),
                 "pdf_sites": config.pdf_sites,
@@ -176,7 +230,11 @@ def create_app(config: Config, *, token: str, key: str) -> FastAPI:
         request: Request, after: Annotated[str | None, Query(pattern=ID)] = None
     ) -> Response:
         params = {"limit": "50"} | ({"after": after} if after else {})
-        return relay(await request.app.state.agent.get("/v1/conversations", params=params))
+        return relay(
+            await request.app.state.agent.get(
+                "/v1/conversations", params=params, headers=await bearer(request)
+            )
+        )
 
     @app.get("/api/conversations/{conversation}/items")
     async def items(
@@ -184,18 +242,23 @@ def create_app(config: Config, *, token: str, key: str) -> FastAPI:
     ) -> Response:
         params = {"limit": "100", "order": "asc"} | ({"after": after} if after else {})
         path = f"/v1/conversations/{checked(conversation)}/items"
-        return relay(await request.app.state.agent.get(path, params=params))
+        return relay(
+            await request.app.state.agent.get(path, params=params, headers=await bearer(request))
+        )
 
     @app.post("/api/conversations/{conversation}")
     async def rename(request: Request, conversation: str, body: Rename) -> Response:
         path = f"/v1/conversations/{checked(conversation)}"
         change = {"metadata": {"title": body.title}}
-        return relay(await request.app.state.agent.post(path, json=change))
+        return relay(
+            await request.app.state.agent.post(path, json=change, headers=await bearer(request))
+        )
 
     @app.delete("/api/conversations/{conversation}")
     async def delete(request: Request, conversation: str) -> Response:
         path = f"/v1/conversations/{checked(conversation)}"
-        return relay(await request.app.state.agent.delete(path))
+        headers = await bearer(request)
+        return relay(await request.app.state.agent.delete(path, headers=headers))
 
     @app.post("/api/responses")
     async def ask(request: Request, body: Ask) -> Response:
@@ -204,6 +267,7 @@ def create_app(config: Config, *, token: str, key: str) -> FastAPI:
             "POST",
             "/v1/responses",
             json={**body.model_dump(exclude_none=True), "stream": True, "store": True},
+            headers=await bearer(request, config.turn_seconds),
             timeout=httpx2.Timeout(config.agent.timeout_seconds, read=STREAM_SILENCE_S),
         )
         answer = await agent.send(asked, stream=True)
@@ -222,14 +286,67 @@ def create_app(config: Config, *, token: str, key: str) -> FastAPI:
         if not COLLECTION.fullmatch(collection) or not DOC_ID.fullmatch(doc_id):
             raise HTTPException(404, "There is no such document.")
         path = f"/v1/collections/{collection}/documents/{doc_id}"
-        return relay(await request.app.state.core.get(path, params={"pages": str(page)}))
+        return relay(
+            await request.app.state.core.get(
+                path, params={"pages": str(page)}, headers=await bearer(request)
+            )
+        )
 
     return app
 
 
-def _same_origin(request: Request) -> bool:
-    origin = request.headers.get("origin")
-    return origin is not None and urlsplit(origin).netloc == request.headers.get("host")
+def _add_sign_in(app: FastAPI) -> None:
+    def cookie(response: Response, name: str, value: str, seconds: int | None = None) -> None:
+        response.set_cookie(
+            name, value, max_age=seconds, secure=True, httponly=True, samesite="lax", path="/"
+        )
+
+    @app.get("/auth/login")
+    async def login(request: Request) -> Response:
+        address, state = await request.app.state.sign_in.begin()
+        response = RedirectResponse(address, 303)
+        cookie(response, LOGIN_COOKIE, state, 600)
+        return response
+
+    @app.get("/auth/callback")
+    async def callback(
+        request: Request, state: str = "", code: str = "", error: str = ""
+    ) -> Response:
+        # the cookie ties the answer to the browser that asked, against foreign sign-ins
+        mine = request.cookies.get(LOGIN_COOKIE, "")
+        if not state or not secrets.compare_digest(mine.encode(), state.encode()):
+            raise SignInError("This sign-in is no longer known. Please start again.")
+        if error or not code:
+            log.warning("sign-in refused: %s", re.sub(r"[^a-z_]", "", error)[:50])
+            raise SignInError("The sign-in service refused the sign-in.")
+        session = await request.app.state.sign_in.finish(state, code)
+        response = RedirectResponse("/", 303)
+        response.delete_cookie(LOGIN_COOKIE, secure=True, httponly=True, samesite="lax")
+        cookie(response, COOKIE, session)
+        return response
+
+    @app.post("/auth/logout")
+    async def logout(request: Request) -> Response:
+        address = await request.app.state.sign_in.end(request.cookies.get(COOKIE))
+        response = JSONResponse({"address": address})
+        response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="lax")
+        return response
+
+    @app.get("/auth/signed-out")
+    async def bye() -> Response:
+        return plain(200, "You are signed out", "Your conversations are kept.", "Sign in again")
+
+
+def plain(status: int, title: str, text: str, again: str = "Try again") -> Response:
+    """A small page outside the chat."""
+    return HTMLResponse(
+        '<!DOCTYPE html><html lang="en"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>{html.escape(title)}</title><link rel="stylesheet" href="/static/style.css">'
+        f'<body class="plain"><main><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>'
+        f'<p><a class="go" href="/auth/login">{html.escape(again)}</a></p></main></body></html>',
+        status,
+    )
 
 
 def checked(conversation: str) -> str:

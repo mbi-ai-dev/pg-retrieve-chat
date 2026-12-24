@@ -2,25 +2,11 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterator
 
 import pytest
 from conftest import KEY, Services
-from playwright.sync_api import Browser, Error, Page, expect, sync_playwright
-
-
-@pytest.fixture(scope="module")
-def browser() -> Iterator[Browser]:
-    with sync_playwright() as p:
-        try:
-            browser = p.chromium.launch()
-        except Error:
-            if os.environ.get("PGC_TEST_REQUIRE_BROWSER"):
-                raise
-            pytest.skip("no browser: uv run playwright install chromium-headless-shell")
-        yield browser
-        browser.close()
+from playwright.sync_api import Browser, Page, expect
 
 
 @pytest.fixture
