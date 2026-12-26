@@ -125,7 +125,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
 
     def _refused(request: Request) -> Response | None:
         path = request.url.path
-        if path == "/health":
+        if path in ("/health", "/ready"):
             return None
         if test:
             given = request.query_params.get("key") if path == "/" else None
@@ -178,6 +178,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
     # the page ------------------------------------------------------------------------
 
     @app.get("/health")
+    @app.get("/ready")  # needs no other service, so that the page can say what is missing
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 

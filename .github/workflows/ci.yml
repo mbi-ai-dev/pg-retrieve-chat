@@ -40,3 +40,14 @@ jobs:
         run: uv run pytest
       - name: Build
         run: uv build
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: |
+          docker buildx build --load -f Containerfile -t pg-retrieve-chat:ci \
+            --build-arg VERSION=ci --build-arg REVISION="${GITHUB_SHA}" .
+      - name: Smoke test
+        run: CONTAINER_ENGINE=docker scripts/test-image.sh pg-retrieve-chat:ci
