@@ -45,6 +45,16 @@ The client secret comes from `PG_RETRIEVE_CHAT_CLIENT_SECRET`; `PG_RETRIEVE_TOKE
 Sessions are kept in memory: run one replica only. Who may sign in is decided at the sign-in
 service, who may read what in pg-retrieve.
 
+## Container
+
+```sh
+podman build -t pg-retrieve-chat .
+scripts/test-image.sh pg-retrieve-chat   # smoke test, needs no other service
+```
+
+The image listens on port 8080 unless the configuration says otherwise. Mount the configuration,
+name it in `PG_RETRIEVE_CHAT_CONFIG`, and probe `/health` and `/ready`. No image is published yet.
+
 ## Development
 
 `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`. The tests of

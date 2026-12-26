@@ -169,7 +169,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `POST` and `DELETE /api/conversations/{id}` | rename, delete |
 | `GET /api/documents/{collection}/{doc_id}` | text of a page, for the source panel |
 | `POST /api/responses` | ask; the answer is a stream of events |
-| `GET /health`, `/ready` | for the platform |
+| `GET /health`, `/ready` | for the platform; both only say that the server runs, so that the page can still explain when the agent is down |
 
 - Everything else is 404. The server does not forward unknown paths, headers or cookies.
 - `POST /api/responses` accepts `model`, `input` and `conversation` only. The server sets
@@ -245,10 +245,16 @@ results from connected accounts too, and tools stay read-only.
 
 - **Server:** Python 3.12, FastAPI, httpx, pydantic, uvicorn, and Authlib for OIDC. The same
   tools as agent and core, so that one person can maintain all three.
-- **Page:** plain JavaScript modules without a build step, with four libraries stored in the
-  repository at fixed versions: markdown-it, KaTeX, DOMPurify and PDF.js.
-  A framework such as React would help with a larger interface, but brings a second tool chain
-  and many dependencies. If the page outgrows this, only the page has to change.
+- **Page, now:** plain JavaScript modules without a build step, with four libraries stored in the
+  repository at fixed versions: markdown-it, KaTeX, DOMPurify and PDF.js. It stays so for the
+  first deployment.
+- **Page, later** (decided 2026-12-26): React with TypeScript, built with Vite, for easier
+  maintenance as the page grows. The switch comes after the first deployment and before the topic
+  browser (10).
+  - The result is static files, served by the chat server as now. Node is needed only to build.
+  - Dependencies stay few: React, Vite, TypeScript and the four libraries above; no library for
+    state and no large UI kit. Versions are locked and at least two weeks old.
+  - The server, the calls in section 5 and the rules in section 6 do not change.
 - **Not Open WebUI or a similar product** (decided earlier): it brings its own users,
   conversations and model handling, which the agent already covers.
 
@@ -257,7 +263,9 @@ results from connected accounts too, and tools stay read-only.
 - One YAML file: address of the agent; `title`, `intro`, `examples`, `notice` and colours;
   `pdf_sites`, `library_access`; the sign-in service, client id and scopes; session times. Secrets come from the
   environment: the client secret or the test token. The server refuses unknown keys.
-- One container of its own, one replica, no database, published like the agent's image.
+- One container of its own, one replica, no database, published like the agent's image. It runs
+  under any user id with a read-only file system, and holds the page and its libraries.
+  `scripts/test-image.sh` checks this; CI builds and checks the image but does not publish it.
 - Traces continue into agent and core. Metrics: sign-ins, open sessions, open streams, errors.
 - **Tests:** the server against a stand-in for the agent and a test sign-in service with its own
   key; the page in a real browser (Playwright) against the same stand-ins, including harmful
@@ -271,9 +279,11 @@ results from connected accounts too, and tools stay read-only.
 3. **First deployment** for a small named group, with a required role at the sign-in service.
 4. **Before a wider audience:** limits per user in the agent; for collections with restricted
    texts, also the agent's output guard; a privacy notice, since conversations are stored.
-5. **Topic browser** (3.2), once there are topics to show.
-6. Our collections as a service in Orbit (7.1).
-7. Personal tokens, feedback and the rest of "Later".
+5. **Page moved to React, TypeScript and Vite** (8), with the same functions as before. No larger
+   feature is added to the page before this.
+6. **Topic browser** (3.2), once there are topics to show.
+7. Our collections as a service in Orbit (7.1).
+8. Personal tokens, feedback and the rest of "Later".
 
 ## 11. Open points
 
@@ -281,7 +291,7 @@ results from connected accounts too, and tools stay read-only.
 
 1. One application for the whole chain (4).
 2. Sessions in memory, one replica (4).
-3. A page without a framework or build step, and the libraries in section 8.
+3. Decided 2026-12-26: the page moves to React, TypeScript and Vite after the first deployment (8).
 4. Who the first users are, and which group stands for them.
 5. How long conversations are kept, and what the notice tells users. The agent has the setting.
 

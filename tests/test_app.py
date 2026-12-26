@@ -11,7 +11,8 @@ def test_nothing_without_the_key(chat: str, services: Services) -> None:
     with httpx2.Client(base_url=chat) as c:
         for path in ("/", "/?key=wrong", "/api/session", "/static/index.html"):
             assert c.get(path).status_code == 401
-        assert c.get("/health").json() == {"status": "ok"}
+        for path in ("/health", "/ready"):
+            assert c.get(path).json() == {"status": "ok"}
         first = c.get("/", params={"key": KEY})
         assert (first.status_code, first.headers["location"]) == (303, "/")
         assert "HttpOnly" in first.headers["set-cookie"]
