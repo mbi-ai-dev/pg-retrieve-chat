@@ -30,19 +30,19 @@ async function call(method, path, body, signal) {
 const json = async (...args) => (await call(...args)).json();
 const part = encodeURIComponent;
 
-export const session = () => json("GET", "/api/session");
+export const session = () => json("GET", "/chat/session");
 export const signOut = () => json("POST", "/auth/logout", {});
 export const conversations = (after) =>
-  json("GET", "/api/conversations" + (after ? `?after=${part(after)}` : ""));
-export const rename = (id, title) => json("POST", `/api/conversations/${part(id)}`, { title });
-export const remove = (id) => json("DELETE", `/api/conversations/${part(id)}`);
+  json("GET", "/chat/conversations" + (after ? `?after=${part(after)}` : ""));
+export const rename = (id, title) => json("POST", `/chat/conversations/${part(id)}`, { title });
+export const remove = (id) => json("DELETE", `/chat/conversations/${part(id)}`);
 export const page = (collection, doc, number) =>
-  json("GET", `/api/documents/${collection.split("/").map(part).join("/")}/${part(doc)}?page=${number}`);
+  json("GET", `/chat/documents/${collection.split("/").map(part).join("/")}/${part(doc)}?page=${number}`);
 
 export async function items(id) {
   const all = [];
   for (let after = ""; ;) {
-    const found = await json("GET", `/api/conversations/${part(id)}/items${after && `?after=${part(after)}`}`);
+    const found = await json("GET", `/chat/conversations/${part(id)}/items${after && `?after=${part(after)}`}`);
     all.push(...found.data);
     if (!found.has_more) return all;
     after = found.last_id;
@@ -51,7 +51,7 @@ export async function items(id) {
 
 /** Ask, and give each event of the answer to `on`. */
 export async function ask(body, on, signal) {
-  const answer = await call("POST", "/api/responses", body, signal);
+  const answer = await call("POST", "/chat/responses", body, signal);
   const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
   let held = "";
   for (;;) {

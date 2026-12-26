@@ -202,7 +202,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
 
     # calls ---------------------------------------------------------------------------
 
-    @app.get("/api/session")
+    @app.get("/chat/session")
     async def session(request: Request) -> Response:
         headers = await bearer(request)
         answer, readable = await asyncio.gather(
@@ -226,7 +226,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
             }
         )
 
-    @app.get("/api/conversations")
+    @app.get("/chat/conversations")
     async def conversations(
         request: Request, after: Annotated[str | None, Query(pattern=ID)] = None
     ) -> Response:
@@ -237,7 +237,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
             )
         )
 
-    @app.get("/api/conversations/{conversation}/items")
+    @app.get("/chat/conversations/{conversation}/items")
     async def items(
         request: Request, conversation: str, after: Annotated[str | None, Query(pattern=ID)] = None
     ) -> Response:
@@ -247,7 +247,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
             await request.app.state.agent.get(path, params=params, headers=await bearer(request))
         )
 
-    @app.post("/api/conversations/{conversation}")
+    @app.post("/chat/conversations/{conversation}")
     async def rename(request: Request, conversation: str, body: Rename) -> Response:
         path = f"/v1/conversations/{checked(conversation)}"
         change = {"metadata": {"title": body.title}}
@@ -255,13 +255,13 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
             await request.app.state.agent.post(path, json=change, headers=await bearer(request))
         )
 
-    @app.delete("/api/conversations/{conversation}")
+    @app.delete("/chat/conversations/{conversation}")
     async def delete(request: Request, conversation: str) -> Response:
         path = f"/v1/conversations/{checked(conversation)}"
         headers = await bearer(request)
         return relay(await request.app.state.agent.delete(path, headers=headers))
 
-    @app.post("/api/responses")
+    @app.post("/chat/responses")
     async def ask(request: Request, body: Ask) -> Response:
         agent: httpx2.AsyncClient = request.app.state.agent
         asked = agent.build_request(
@@ -280,7 +280,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
             events(answer), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"}
         )
 
-    @app.get("/api/documents/{collection:path}/{doc_id}")
+    @app.get("/chat/documents/{collection:path}/{doc_id}")
     async def document(
         request: Request, collection: str, doc_id: str, page: Annotated[int, Query(ge=1)]
     ) -> Response:
