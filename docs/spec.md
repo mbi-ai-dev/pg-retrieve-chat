@@ -169,7 +169,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `POST` and `DELETE /api/conversations/{id}` | rename, delete |
 | `GET /api/documents/{collection}/{doc_id}` | text of a page, for the source panel |
 | `POST /api/responses` | ask; the answer is a stream of events |
-| `GET /health`, `/ready` | for the platform |
+| `GET /health`, `/ready` | for the platform; both only say that the server runs, so that the page can still explain when the agent is down |
 
 - Everything else is 404. The server does not forward unknown paths, headers or cookies.
 - `POST /api/responses` accepts `model`, `input` and `conversation` only. The server sets
@@ -263,7 +263,9 @@ results from connected accounts too, and tools stay read-only.
 - One YAML file: address of the agent; `title`, `intro`, `examples`, `notice` and colours;
   `pdf_sites`, `library_access`; the sign-in service, client id and scopes; session times. Secrets come from the
   environment: the client secret or the test token. The server refuses unknown keys.
-- One container of its own, one replica, no database, published like the agent's image.
+- One container of its own, one replica, no database, published like the agent's image. It runs
+  under any user id with a read-only file system, and holds the page and its libraries.
+  `scripts/test-image.sh` checks this; CI builds and checks the image but does not publish it.
 - Traces continue into agent and core. Metrics: sign-ins, open sessions, open streams, errors.
 - **Tests:** the server against a stand-in for the agent and a test sign-in service with its own
   key; the page in a real browser (Playwright) against the same stand-ins, including harmful
