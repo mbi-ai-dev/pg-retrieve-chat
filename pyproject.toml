@@ -44,6 +44,7 @@ tag_format = "v$version"
 version_scheme = "pep440"
 major_version_zero = true
 update_changelog_on_bump = true
+changelog_incremental = true
 version_files = ["src/pg_retrieve_chat/__init__.py:__version__"]
 
 [dependency-groups]

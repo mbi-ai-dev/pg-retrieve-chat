@@ -53,10 +53,22 @@ scripts/test-image.sh pg-retrieve-chat   # smoke test, needs no other service
 ```
 
 The image listens on port 8080 unless the configuration says otherwise. Mount the configuration,
-name it in `PG_RETRIEVE_CHAT_CONFIG`, and probe `/health` and `/ready`. No image is published yet.
+name it in `PG_RETRIEVE_CHAT_CONFIG`, and probe `/health` and `/ready`. Releases publish it as
+`ghcr.io/mbi-ai-dev/pg-retrieve-chat:<version>`; there is no release yet.
 
 ## Development
 
 `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`. The tests of
 the page need a browser: `uv run playwright install chromium-headless-shell`. The page has no
 build step; its libraries are in `src/pg_retrieve_chat/static/vendor`.
+
+### Releases
+
+On a clean, current `main` whose CI has passed:
+
+```sh
+uv run cz bump --prerelease rc     # or without it: version, CHANGELOG.md, commit and tag
+git push --atomic origin main "$(git describe --tags --exact-match)"
+```
+
+The tag starts the release workflow, which publishes the GitHub release and the image.

@@ -265,8 +265,13 @@ results from connected accounts too, and tools stay read-only.
   environment: the client secret or the test token. The server refuses unknown keys.
 - One container of its own, one replica, no database, published like the agent's image. It runs
   under any user id with a read-only file system, and holds the page and its libraries.
-  `scripts/test-image.sh` checks this; CI builds and checks the image but does not publish it.
-- Traces continue into agent and core. Metrics: sign-ins, open sessions, open streams, errors.
+  `scripts/test-image.sh` checks this; CI builds and checks the image. Only a version
+  tag on `main` publishes it, as `ghcr.io/<owner>/pg-retrieve-chat:<version>`.
+- Traces and metrics are not built and come after the first deployment (decided 2026-12-26): for a
+  small group `/health`, `/ready` and the log are enough, and agent and core have their own
+  telemetry. Then through OpenTelemetry like those two: traces continue into agent and core;
+  metrics for sign-ins, open sessions, open streams and errors; ids and numbers only, and nothing
+  is sent until an address is configured.
 - **Tests:** the server against a stand-in for the agent and a test sign-in service with its own
   key; the page in a real browser (Playwright) against the same stand-ins, including harmful
   Markdown, cut streams and an expired session. No network.

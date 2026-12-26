@@ -1,0 +1,81 @@
+# Runs only for a version tag (README, Releases): a GitHub release, then the image on ghcr.io.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Check that the tag is on main and matches the package version
+        run: |
+          git merge-base --is-ancestor "${GITHUB_SHA}" origin/main \
+            || { echo "${GITHUB_REF_NAME} is not on main"; exit 1; }
+          version="$(uv version --short)"
+          test "v${version}" = "${GITHUB_REF_NAME}" \
+            || { echo "tag ${GITHUB_REF_NAME} != version ${version}"; exit 1; }
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Release notes
+        # the tag's section of CHANGELOG.md, which cz bump wrote
+        run: |
+          awk -v tag="${GITHUB_REF_NAME}" '/^## /{p = ($2 == tag); next} p' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "no CHANGELOG.md section for ${GITHUB_REF_NAME}"; exit 1; }
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          [[ "${GITHUB_REF_NAME}" =~ (a|b|rc)[0-9]+$ ]] && prerelease="--prerelease"
+          gh release create "${GITHUB_REF_NAME}" dist/*.whl dist/*.tar.gz \
+            --title "${GITHUB_REF_NAME}" --notes-file notes.md ${prerelease}
+
+  image:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tags
+        id: tags
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pg-retrieve-chat"
+          tags="-t ${image}:${version}"
+          if [[ ! "${version}" =~ (a|b|rc)[0-9]+$ ]]; then  # no moving tags for prereleases
+            tags="${tags} -t ${image}:${version%.*} -t ${image}:latest"
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+      - name: Builder
+        run: docker buildx create --use --driver docker-container
+      - name: Build and smoke test
+        run: |
+          docker buildx build --load -f Containerfile -t pg-retrieve-chat:release \
+            --build-arg VERSION="${{ steps.tags.outputs.version }}" \
+            --build-arg REVISION="${GITHUB_SHA}" .
+          CONTAINER_ENGINE=docker scripts/test-image.sh pg-retrieve-chat:release
+      - name: Log in to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "${GH_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+      - name: Push with provenance and SBOM
+        run: |
+          docker buildx build --push -f Containerfile --platform linux/amd64 \
+            --provenance=mode=max --sbom=true \
+            --build-arg VERSION="${{ steps.tags.outputs.version }}" \
+            --build-arg REVISION="${GITHUB_SHA}" \
+            ${{ steps.tags.outputs.tags }} .
