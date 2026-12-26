@@ -245,10 +245,16 @@ results from connected accounts too, and tools stay read-only.
 
 - **Server:** Python 3.12, FastAPI, httpx, pydantic, uvicorn, and Authlib for OIDC. The same
   tools as agent and core, so that one person can maintain all three.
-- **Page:** plain JavaScript modules without a build step, with four libraries stored in the
-  repository at fixed versions: markdown-it, KaTeX, DOMPurify and PDF.js.
-  A framework such as React would help with a larger interface, but brings a second tool chain
-  and many dependencies. If the page outgrows this, only the page has to change.
+- **Page, now:** plain JavaScript modules without a build step, with four libraries stored in the
+  repository at fixed versions: markdown-it, KaTeX, DOMPurify and PDF.js. It stays so for the
+  first deployment.
+- **Page, later** (decided 2026-12-26): React with TypeScript, built with Vite, for easier
+  maintenance as the page grows. The switch comes after the first deployment and before the topic
+  browser (10).
+  - The result is static files, served by the chat server as now. Node is needed only to build.
+  - Dependencies stay few: React, Vite, TypeScript and the four libraries above; no library for
+    state and no large UI kit. Versions are locked and at least two weeks old.
+  - The server, the calls in section 5 and the rules in section 6 do not change.
 - **Not Open WebUI or a similar product** (decided earlier): it brings its own users,
   conversations and model handling, which the agent already covers.
 
@@ -271,9 +277,11 @@ results from connected accounts too, and tools stay read-only.
 3. **First deployment** for a small named group, with a required role at the sign-in service.
 4. **Before a wider audience:** limits per user in the agent; for collections with restricted
    texts, also the agent's output guard; a privacy notice, since conversations are stored.
-5. **Topic browser** (3.2), once there are topics to show.
-6. Our collections as a service in Orbit (7.1).
-7. Personal tokens, feedback and the rest of "Later".
+5. **Page moved to React, TypeScript and Vite** (8), with the same functions as before. No larger
+   feature is added to the page before this.
+6. **Topic browser** (3.2), once there are topics to show.
+7. Our collections as a service in Orbit (7.1).
+8. Personal tokens, feedback and the rest of "Later".
 
 ## 11. Open points
 
@@ -281,7 +289,7 @@ results from connected accounts too, and tools stay read-only.
 
 1. One application for the whole chain (4).
 2. Sessions in memory, one replica (4).
-3. A page without a framework or build step, and the libraries in section 8.
+3. Decided 2026-12-26: the page moves to React, TypeScript and Vite after the first deployment (8).
 4. Who the first users are, and which group stands for them.
 5. How long conversations are kept, and what the notice tells users. The agent has the setting.
 
