@@ -73,7 +73,7 @@ the document with the rights the user has themselves:
 | Button | Leads to | Shown |
 |---|---|---|
 | Open at the source | the publisher or repository, by DOI or address; there the network or sign-in of the user's institute applies | always |
-| Library access, such as "CERN Library remote access" | the same address through the library's proxy | when configured and not an open document |
+| Library access, with the label from the configuration | the same address through the library's proxy | when configured and not an open document |
 
 - Restricted text: the Text view shows the excerpt that the core allows, then these buttons.
 - These links open in a new tab and only the address of the paper is passed on. The chat never
@@ -120,11 +120,9 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 
 - **One application for the whole chain.** The sign-in service issues the access
   token for the chat's own client. The core lists that client in its `audiences`, the agent
-  passes the token on unchanged. No token exchange is needed. The documentation of CERN's
-  sign-in service describes this pattern ("multiple audiences accepted by backend") and names
-  the client as `aud` of a token. Tried on 2026-12-24 with a real account: the token has the
-  client as `aud`, the core accepts it, it lasts 20 minutes, and it can be renewed for about
-  8 hours with a new refresh token each time.
+  passes the token on unchanged. No token exchange is needed. Tried on 2026-12-24
+  with a real account: the token has the client as `aud`, the core accepts it, it lasts 20
+  minutes, and it can be renewed for about 8 hours with a new refresh token each time.
 - **Checks at sign-in.** `state` is bound to the browser by a cookie of ten minutes and works
   once. The ID token comes straight from the service over TLS; its issuer, audience, expiry and
   `nonce` are checked, but not its signature (OpenID Connect Core 3.1.3.7). The core checks the
@@ -151,11 +149,11 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 
 **Who may use it.** Two separate gates:
 
-1. *May sign in:* a rule at the sign-in service. At CERN this is a role marked as required and
-   given to a group. **Without it, any CERN or eduGAIN account can sign in.**
-2. *May read a collection:* a grant in the core. At CERN the role can also be read from the
-   token (`cern_roles`) as a core group, so that one group decides both. Without a grant a
-   user can sign in, and the page says that there is nothing they may read.
+1. *May sign in:* a rule at the sign-in service, for example a required role given to a group.
+   **Without it, any account that the service knows can sign in.**
+2. *May read a collection:* a grant in the core. Where the token carries the role, the core can read
+   it as a group, so that one group decides both. Without a grant a user can sign in, and the page
+   says that there is nothing they may read.
 
 ## 5. Calls between page and server
 
@@ -163,16 +161,19 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 |---|---|
 | `GET /` and static files | the page |
 | `GET /auth/login`, `/auth/callback`; `POST /auth/logout` | sign-in |
-| `GET /api/session` | display name, agents, texts; 401 without a session |
-| `GET /api/conversations` | list, paged |
-| `GET /api/conversations/{id}/items` | open one |
-| `POST` and `DELETE /api/conversations/{id}` | rename, delete |
-| `GET /api/documents/{collection}/{doc_id}` | text of a page, for the source panel |
-| `POST /api/responses` | ask; the answer is a stream of events |
+| `GET /chat/session` | display name, agents, texts; 401 without a session |
+| `GET /chat/conversations` | list, paged |
+| `GET /chat/conversations/{id}/items` | open one |
+| `POST` and `DELETE /chat/conversations/{id}` | rename, delete |
+| `GET /chat/documents/{collection}/{doc_id}` | text of a page, for the source panel |
+| `POST /chat/responses` | ask; the answer is a stream of events |
 | `GET /health`, `/ready` | for the platform; both only say that the server runs, so that the page can still explain when the agent is down |
 
+- The page's calls are below `/chat/`, not `/api/`, so that a deployment can offer the core's API
+  on the same host, with a route per path (decided 2026-12-26). The chat uses `/`, `/auth/`,
+  `/chat/` and `/static/`.
 - Everything else is 404. The server does not forward unknown paths, headers or cookies.
-- `POST /api/responses` accepts `model`, `input` and `conversation` only. The server sets
+- `POST /chat/responses` accepts `model`, `input` and `conversation` only. The server sets
   `stream` and `store`.
 - The agent's event stream is passed on as it arrives, including its comments every 15 seconds
   that keep a silent connection open.
@@ -206,14 +207,14 @@ token. A new token is shown once.
 
 ### 7.1 Connected accounts (overall plan, not the first version)
 
-Wish of the user (2026-12-24): services such as arXiv and Indico can be plugged in, and users
+Wish of the user (2026-12-24): services such as a preprint server can be plugged in, and users
 can connect their own accounts. Most of this belongs to the agent; it is written down here
 until it is in the agent's specification.
 
 - **A service is plugged in by configuration,** as an MCP server of the agent (agent spec 5).
   What is new is a further kind of `auth`: the account of the user.
 - **Two ways to connect:** signing in at the service (OAuth), or pasting a personal token made
-  there. Services without accounts, such as arXiv, need neither.
+  there. Services without accounts need neither.
 - **The chat has a page "Connected services":** what is offered, what is connected, connect,
   disconnect, and which rights were given. Read-only rights are asked for where the service has
   them.
@@ -225,16 +226,13 @@ until it is in the agent's specification.
 - **An answer says which service was asked,** and a user can switch a service off.
 
 **Confidential material** from a connected account is acceptable where the model runs inside the
-institution, for example at CERN (decided 2026-12-24). A deployment with a model elsewhere does
+institution (decided 2026-12-24). A deployment with a model elsewhere does
 not offer such services.
 
-**Orbit (looked at 2026-12-24).** A desktop assistant from CERN's HSE unit, in beta since October
-2026. By its slides it already searches a user's mail, calendar, Indico, CDS, EDMS and more with
-the user's own rights, uses models at CERN or on the user's computer, and accepts further services
-through an API or MCP server. **Decided: this chat does not duplicate it and stays with the
-scientific use case.** Connected accounts are therefore not planned here. Our collections can be
-offered to Orbit as a service; not tried yet. The points above are kept in case a deployment
-outside CERN needs them.
+**Decided 2026-12-24: not planned here.** This chat stays with the scientific use case and does not
+become a general assistant for a user's mail, calendar and files. Where an institution has such an
+assistant, a deployment can offer it our collections as a service. The points above are kept in
+case a deployment needs them.
 
 Consequences to accept knowingly: what is read with an account goes to the model endpoint and is
 stored with the conversation, and a harmful text from one service could try to make the model
@@ -287,7 +285,7 @@ results from connected accounts too, and tools stay read-only.
 5. **Page moved to React, TypeScript and Vite** (8), with the same functions as before. No larger
    feature is added to the page before this.
 6. **Topic browser** (3.2), once there are topics to show.
-7. Our collections as a service in Orbit (7.1).
+7. Our collections as a service for other assistants (7.1).
 8. Personal tokens, feedback and the rest of "Later".
 
 ## 11. Open points
@@ -297,8 +295,10 @@ results from connected accounts too, and tools stay read-only.
 1. One application for the whole chain (4).
 2. Sessions in memory, one replica (4).
 3. Decided 2026-12-26: the page moves to React, TypeScript and Vite after the first deployment (8).
-4. Who the first users are, and which group stands for them.
-5. How long conversations are kept, and what the notice tells users. The agent has the setting.
+4. Who may use an instance: each deployment decides, with a group at the sign-in service.
+5. How long conversations are kept: each deployment sets it in the agent
+   (`conversations.retention_days`, proposed 90 days after the last turn) and names the same number
+   in the chat's `notice`.
 
 13. Where topics come from: an existing scheme, topics proposed by a model and corrected by
     people, or a hand-made list; and who maintains them.
@@ -308,7 +308,7 @@ results from connected accounts too, and tools stay read-only.
 6. That `aud` of the access token is the chat's client, and that the core accepts it.
 7. How long access and refresh tokens last. An access token shorter than a turn would make late
    tool calls fail, and then the design needs a change.
-8. That `cern_roles` is in the access token, and that a required role keeps others out.
+8. That the role is in the access token, and that a required role keeps others out.
 9. Sign-out at the sign-in service, and the return address on the platform.
 
 **To check on the platform**
@@ -317,6 +317,6 @@ results from connected accounts too, and tools stay read-only.
 
 **To check for the source panel**
 
-11. Which sites let other pages load their PDFs. arXiv does (2026-12-24); CDS is to be tested
-    with a real file.
+11. Which sites let other pages load their PDFs. arXiv does (2026-12-24); each
+    deployment tests its own with a real file.
 12. That a library proxy accepts DOI addresses, or needs the publisher's own address.

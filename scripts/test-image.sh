@@ -39,7 +39,7 @@ $services
 EOF
 chmod -R a+rX "$CONFIG"
 
-# rootless podman on a host that maps one UID (lxplus) can only run as the caller's
+# rootless podman on a host that maps one UID can only run as the caller's
 # own UID: map it onto the UID the container uses
 OWN=() UID_ARGS=(--user 12345:0)
 if [[ $(basename "$ENGINE") == podman ]] && [[ $(id -u) != 0 ]]; then
@@ -74,8 +74,8 @@ start sign-in -e PG_RETRIEVE_CHAT_CLIENT_SECRET=none
 url=http://127.0.0.1:$PORT
 wait_ready "$url"
 curl -fsS "$url/health" >/dev/null || fail "/health"
-code=$(status "$url/api/session")
-[[ $code == 401 ]] || fail "/api/session without a session: $code"
+code=$(status "$url/chat/session")
+[[ $code == 401 ]] || fail "/chat/session without a session: $code"
 
 echo "3. it stops on SIGTERM"
 "$ENGINE" stop -t 20 "$NAME-sign-in" >/dev/null

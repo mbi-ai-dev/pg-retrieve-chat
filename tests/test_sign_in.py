@@ -177,7 +177,7 @@ def test_signing_in(browser_a: Browser, services: Services) -> None:
     assert (done.status_code, done.headers["location"]) == (303, "/")
     assert set(browser_a.cookies) == {COOKIE}
     assert browser_a.call("GET", "/").status_code == 200
-    session = browser_a.call("GET", "/api/session")
+    session = browser_a.call("GET", "/chat/session")
     assert session.json()["name"] == "Kim <b>Example</b>"
     assert (session.json()["test_mode"], session.json()["can_read"]) == (False, True)
     seen = str(browser_a.cookies) + session.text + str(session.headers) + str(done.headers)
@@ -189,10 +189,10 @@ def test_signing_in(browser_a: Browser, services: Services) -> None:
 
 def test_nothing_without_a_session(browser_a: Browser, services: Services) -> None:
     browser_a.cookies[COOKIE] = "guessed"
-    for path in ("/api/session", "/api/conversations", "/api/documents/papers/widgets/a?page=1"):
+    for path in ("/chat/session", "/chat/conversations", "/chat/documents/papers/widgets/a?page=1"):
         answer = browser_a.call("GET", path)
         assert (answer.status_code, answer.json()["error"]["code"]) == (401, "signed_out")
-    asked = browser_a.call("POST", "/api/responses", json={"model": "w", "input": "x"})
+    asked = browser_a.call("POST", "/chat/responses", json={"model": "w", "input": "x"})
     assert asked.status_code == 401
     assert services.calls == []
 
@@ -249,11 +249,11 @@ def test_a_turn_gets_a_token_that_lasts(
 ) -> None:
     issuer.seconds = 200  # enough for a list, not for an answer of up to 300 seconds
     browser_a.sign_in()
-    browser_a.call("GET", "/api/conversations")
+    browser_a.call("GET", "/chat/conversations")
     assert services.tokens == {"Bearer access-1"}
     issuer.seconds = 1200
     ask = {"model": "w", "input": "x"}
-    assert browser_a.call("POST", "/api/responses", json=ask).status_code == 200
+    assert browser_a.call("POST", "/chat/responses", json=ask).status_code == 200
     assert services.tokens == {"Bearer access-1", "Bearer access-2"}
 
 
@@ -264,7 +264,7 @@ def test_calls_at_once_renew_once(browser_a: Browser, issuer: Issuer) -> None:
     browser_a.sign_in()
     issuer.seconds = 1200
     cookie = {"cookie": f"{COOKIE}={browser_a.cookies[COOKIE]}"}
-    address = f"{browser_a.base}/api/conversations"
+    address = f"{browser_a.base}/chat/conversations"
     with ThreadPoolExecutor(6) as pool:
         codes = list(pool.map(lambda _: httpx2.get(address, headers=cookie).status_code, range(6)))
     assert codes == [200] * 6
@@ -277,21 +277,21 @@ def test_a_session_ends(browser_a: Browser, issuer: Issuer, app: FastAPI) -> Non
     browser_a.sign_in()
     app.state.sign_in.clock = lambda: now[0]
     now[0] += 119 * 60
-    assert browser_a.call("GET", "/api/session").status_code == 200
+    assert browser_a.call("GET", "/chat/session").status_code == 200
     now[0] += 121 * 60  # not used for two hours
-    assert browser_a.call("GET", "/api/session").status_code == 401
+    assert browser_a.call("GET", "/chat/session").status_code == 401
 
     browser_a.sign_in()
     for _ in range(9):
         now[0] += 3600
-        assert browser_a.call("GET", "/api/session").status_code == 200
+        assert browser_a.call("GET", "/chat/session").status_code == 200
     now[0] += 3601  # used all the time, but ten hours old
-    assert browser_a.call("GET", "/api/session").status_code == 401
+    assert browser_a.call("GET", "/chat/session").status_code == 401
 
     browser_a.sign_in()
     now[0] += 1200
     issuer.renewable = False  # for example an account that was closed
-    assert browser_a.call("GET", "/api/session").status_code == 401
+    assert browser_a.call("GET", "/chat/session").status_code == 401
     assert app.state.sign_in.sessions == {}
 
 
@@ -302,10 +302,10 @@ def test_a_service_that_is_down_does_not_end_the_session(browser_a: Browser, app
     service = app.state.sign_in._service
     good = service["token_endpoint"]
     service["token_endpoint"] = "http://127.0.0.1:9/token"
-    answer = browser_a.call("GET", "/api/conversations")
+    answer = browser_a.call("GET", "/chat/conversations")
     assert (answer.status_code, answer.json()["error"]["code"]) == (502, "unavailable")
     service["token_endpoint"] = good
-    assert browser_a.call("GET", "/api/conversations").status_code == 200
+    assert browser_a.call("GET", "/chat/conversations").status_code == 200
 
 
 def test_signing_out(browser_a: Browser, issuer: Issuer) -> None:
@@ -321,7 +321,7 @@ def test_signing_out(browser_a: Browser, issuer: Issuer) -> None:
     assert issuer.revoked == ["refresh-1"]
     assert browser_a.cookies == {}
     browser_a.cookies = before  # a copy of the cookie is worth nothing now
-    assert browser_a.call("GET", "/api/session").status_code == 401
+    assert browser_a.call("GET", "/chat/session").status_code == 401
 
 
 def test_waiting_sign_ins_are_limited(browser_a: Browser, app: FastAPI) -> None:
