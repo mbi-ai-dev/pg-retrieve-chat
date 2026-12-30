@@ -300,14 +300,15 @@ results from connected accounts too, and tools stay read-only.
    (`conversations.retention_days`, proposed 90 days after the last turn) and names the same number
    in the chat's `notice`.
 
-13. Where topics come from: an existing scheme, topics proposed by a model and corrected by
+13. Where topics come from when a deployment has no taxonomy yet (3.2): an existing scheme, topics proposed by a model and corrected by
     people, or a hand-made list; and who maintains them.
 
 **To check with a real sign-in**
 
-6. That `aud` of the access token is the chat's client, and that the core accepts it.
-7. How long access and refresh tokens last. An access token shorter than a turn would make late
-   tool calls fail, and then the design needs a change.
+6. Checked 2026-12-24: `aud` of the access token is the chat's client, and the core accepts it (4).
+7. Checked 2026-12-24: an access token lasts 20 minutes and can be renewed for about 8 hours (4).
+   A deployment with other lifetimes checks again: an access token shorter than a turn would make
+   late tool calls fail.
 8. That the role is in the access token, and that a required role keeps others out.
 9. Sign-out at the sign-in service, and the return address on the platform.
 
