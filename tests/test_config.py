@@ -24,6 +24,12 @@ def test_a_configuration_is_read(tmp_path: Path) -> None:
     assert config.pdf_sites == ["https://arxiv.org/pdf/"]
 
 
+def test_pictures_are_beside_the_configuration(tmp_path: Path) -> None:
+    (tmp_path / "logo.png").write_bytes(b"")
+    config = load(tmp_path, BASE + "page: {logo: logo.png}\n")
+    assert (config.page.logo, config.page.icon) == (tmp_path / "logo.png", None)
+
+
 @pytest.mark.parametrize(
     "more",
     [
@@ -32,6 +38,8 @@ def test_a_configuration_is_read(tmp_path: Path) -> None:
         "pdf_sites: ['http://a.org']",
         "library_access: [{label: L, template: 'https://proxy.org/'}]",
         "page: {title: '${MISSING}'}",
+        "page: {logo: missing.svg}",
+        "page: {logo: chat.yaml}",
         SIGN_IN,
         SIGN_IN + "server: {public_url: 'http://chat.example.org'}",
         SIGN_IN + "server: {public_url: 'https://chat.example.org/sub'}",

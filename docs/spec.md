@@ -56,6 +56,19 @@ browser ──── chat server ────► agent ────► core
 **Later:** personal tokens for other MCP clients (7), feedback on answers, export, asking a
 question again in a changed form, further languages for the page itself.
 
+**Name and logo of an instance** (wished for 2026-12-30). The same package serves several
+instances, which differ only in their configuration:
+
+- `page.title` is the short name, in the browser tab and at the top of the conversation list;
+  `page.subtitle` is an optional line below it, for example what the name stands for. On a narrow
+  screen, where the list is closed, both stand above the first question.
+- `page.logo` is an optional picture beside the name, on the dark background of the list, so it
+  must be readable there. `page.icon` replaces the icon of the browser tab.
+- Both are files of the deployment package (SVG, PNG or WebP), relative to the configuration file.
+  The server refuses to start when one is missing. It serves them itself, so the content
+  security policy stays as it is; the page learns only whether there is a logo, not its path.
+- Not configurable: colours, layout and own style sheets.
+
 ### 3.1 The source panel
 
 A panel beside the answer, or the full screen on a phone, showing title, section and page. The
@@ -105,10 +118,12 @@ Wished for by the user (2026-12-24): find documents without a question.
 
 What it needs, and does not exist yet:
 
-- **The tree and its assignment to documents.** Neither core nor agent has a taxonomy. The
-  project's plan has it in version 2, in `pg-retrieve-wiki`. Where a deployment already has
-  metadata such as categories, topics or years, a flat list by those could come earlier; the core
-  can filter by them, but does not count documents per value.
+- **The tree and its assignment to documents.** Neither core nor agent has a taxonomy. Proposed
+  2026-12-30: a deployment that has one keeps the tree (ids, names, descriptions, order) as a file
+  in its deployment package, and the documents carry the ids in a metadata field that the core can
+  filter by. Without one, the project's plan has it in version 2, in `pg-retrieve-wiki`. Where a
+  deployment has only metadata such as categories, topics or years, a flat list by those could
+  come earlier; the core can filter by them, but does not count documents per value.
 - **A limit per conversation in the agent,** as filter or topic, enforced in code like the
   agent's collections.
 
@@ -159,7 +174,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 
 | Call | Purpose |
 |---|---|
-| `GET /` and static files | the page |
+| `GET /` and static files | the page; `/static/brand/logo` and `/static/brand/icon` are the instance's own (3) |
 | `GET /auth/login`, `/auth/callback`; `POST /auth/logout` | sign-in |
 | `GET /chat/session` | display name, agents, texts; 401 without a session |
 | `GET /chat/conversations` | list, paged |
@@ -258,7 +273,8 @@ results from connected accounts too, and tools stay read-only.
 
 ## 9. Configuration, operation, tests
 
-- One YAML file: address of the agent; `title`, `intro`, `examples`, `notice` and colours;
+- One YAML file: address of the agent; `title`, `subtitle`, `logo`, `icon` (3), `question`, `intro`,
+  `examples` and `notice`;
   `pdf_sites`, `library_access`; the sign-in service, client id and scopes; session times. Secrets come from the
   environment: the client secret or the test token. The server refuses unknown keys.
 - One container of its own, one replica, no database, published like the agent's image. It runs

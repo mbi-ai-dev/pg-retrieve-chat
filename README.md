@@ -21,6 +21,9 @@ agent: {url: "http://127.0.0.1:8081"}
 core: {url: "http://127.0.0.1:8080"}
 page:
   title: Research chat
+  subtitle: Answers from our papers   # optional, like the next two
+  logo: logo.svg                      # SVG, PNG or WebP, relative to this file; shown on dark
+  icon: icon.svg                      # for the browser tab
   examples: ["What was measured?"]
 pdf_sites: ["https://arxiv.org/pdf/"]
 ```

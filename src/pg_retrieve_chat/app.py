@@ -29,7 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from pg_retrieve_chat.access import SignedOutError, SignIn, SignInError, TestMode
-from pg_retrieve_chat.config import Config
+from pg_retrieve_chat.config import PICTURES, Config
 
 log = logging.getLogger("pg_retrieve_chat")
 
@@ -198,6 +198,19 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
     if not test:
         _add_sign_in(app)
 
+    def picture(path: Path) -> Response:
+        return FileResponse(path, media_type=PICTURES[path.suffix.lower()])
+
+    @app.get("/static/brand/logo")
+    async def logo() -> Response:
+        if not config.page.logo:
+            raise HTTPException(404, "There is no logo.")
+        return picture(config.page.logo)
+
+    @app.get("/static/brand/icon")
+    async def icon() -> Response:
+        return picture(config.page.icon or STATIC / "icon.svg")
+
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     # calls ---------------------------------------------------------------------------
@@ -219,7 +232,8 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
                 "name": name,
                 "can_read": bool(readable.json()["collections"]),
                 "agents": [m["id"] for m in answer.json()["data"]],
-                "page": config.page.model_dump(),
+                "page": config.page.model_dump(exclude={"logo", "icon"})
+                | {"logo": config.page.logo is not None},
                 "pdf_sites": config.pdf_sites,
                 "library_access": [a.model_dump() for a in config.library_access],
                 "open_rights": config.open_rights,

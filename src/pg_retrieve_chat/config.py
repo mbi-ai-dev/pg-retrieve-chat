@@ -19,11 +19,13 @@ from pydantic import (
     ConfigDict,
     Field,
     ValidationError,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
 
 CONFIG_FILE_VAR = "PG_RETRIEVE_CHAT_CONFIG"
+PICTURES = {".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp"}
 
 
 class ConfigError(ValueError):
@@ -54,6 +56,19 @@ def _library_template(value: str) -> str:
     return value
 
 
+def _picture(value: Path, info: ValidationInfo) -> Path:
+    """A picture of the deployment, relative to the configuration file."""
+    if value.suffix.lower() not in PICTURES:
+        raise ValueError(f"must be one of {', '.join(PICTURES)}")
+    path = Path((info.context or {}).get("folder", ".")) / value
+    try:
+        path.open("rb").close()
+    except OSError as exc:
+        raise ValueError(f"cannot read {path}: {type(exc).__name__}") from exc
+    return path
+
+
+Picture = Annotated[Path, AfterValidator(_picture)]
 Address = Annotated[str, AfterValidator(_web_address)]
 
 
@@ -91,6 +106,9 @@ class ServiceConfig(Section):
 
 class PageConfig(Section):
     title: str = "Research chat"
+    subtitle: str = ""
+    logo: Picture | None = None
+    icon: Picture | None = None
     question: str = "What would you like to know?"
     intro: str = ""
     examples: list[str] = []
@@ -138,7 +156,7 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
     except (OSError, yaml.YAMLError) as exc:
         raise ConfigError(f"cannot read {path}: {type(exc).__name__}") from exc
     try:
-        return Config.model_validate(_expand(data, env))
+        return Config.model_validate(_expand(data, env), context={"folder": Path(path).parent})
     except ValidationError as exc:
         lines = [f"  {'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
         raise ConfigError("\n".join(["invalid configuration:", *lines])) from exc

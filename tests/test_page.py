@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
-from conftest import KEY, Services
+from conftest import KEY, Services, configuration, serve
 from playwright.sync_api import Browser, Page, expect
+
+from pg_retrieve_chat.access import TestMode
+from pg_retrieve_chat.app import create_app
+from pg_retrieve_chat.config import Config
 
 
 @pytest.fixture
@@ -138,3 +143,24 @@ def test_on_a_phone(page: Page) -> None:
     page.keyboard.press("Escape")
     page.click("#menu")
     expect(page.locator("#nav")).to_be_visible()
+
+
+def test_name_and_logo_of_an_instance(browser: Browser, services: Services, tmp_path: Path) -> None:
+    logo = tmp_path / "logo.svg"
+    logo.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')
+    brand = {"title": "WIDGETS", "subtitle": "Maps for <b>all</b>", "logo": logo, "icon": logo}
+    config = Config.model_validate({**configuration(services.url).model_dump(), "page": brand})
+    with serve(create_app(config, TestMode("t", KEY))) as url:
+        page = browser.new_page(viewport={"width": 1300, "height": 800})
+        page.goto(f"{url}/?key={KEY}")
+        expect(page).to_have_title("WIDGETS")
+        expect(page.locator("#subtitle")).to_have_text("Maps for <b>all</b>")
+        expect(page.locator("#logo")).to_be_visible()
+        page.wait_for_function("document.getElementById('logo').naturalWidth === 40")
+        icon = page.request.get(f"{url}/static/brand/icon")
+        assert (icon.headers["content-type"], icon.text()) == ("image/svg+xml", logo.read_text())
+        assert str(tmp_path) not in page.request.get(f"{url}/chat/session").text()
+        expect(page.locator(".eg .name")).to_be_hidden()
+        page.set_viewport_size({"width": 360, "height": 740})
+        expect(page.locator(".eg .name")).to_have_text("WIDGETS \u2013 Maps for <b>all</b>")
+        page.close()
