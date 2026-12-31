@@ -1,3 +1,9 @@
+## v0.1.0rc2 (2026-12-31)
+
+### Feat
+
+- one colour of an instance for list, buttons and links (#7)
+
 ## v0.1.0rc1 (2026-12-31)
 
 ### Feat
