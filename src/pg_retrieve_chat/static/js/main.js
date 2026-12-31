@@ -123,12 +123,15 @@ function fresh() {
   current = null;
   const box = document.createElement("div");
   box.className = "eg";
+  const name = document.createElement("p");
+  name.className = "name";
+  name.textContent = [settings.page.title, settings.page.subtitle].filter(Boolean).join(" – ");
   const h = document.createElement("h2");
   h.textContent = settings.page.question;
   const p = document.createElement("p");
   p.textContent = settings.can_read ? settings.page.intro
     : "You are signed in, but there are no documents yet that you may read. Please ask for access.";
-  box.append(h, p, ...settings.page.examples.map((q) => button(q, { onclick: () => ask(q) })));
+  box.append(name, h, p, ...settings.page.examples.map((q) => button(q, { onclick: () => ask(q) })));
   $("log").replaceChildren(box);
   drawList();
   $("ask").focus();
@@ -251,7 +254,12 @@ window.addEventListener("unhandledrejection", (e) => {
 
 try {
   settings = await api.session();
-  document.title = $("brand").textContent = settings.page.title;
+  document.title = $("title").textContent = settings.page.title;
+  $("subtitle").textContent = settings.page.subtitle;
+  if (settings.page.logo) {
+    $("logo").src = "/static/brand/logo";
+    $("logo").hidden = false;
+  }
   $("notice").textContent = settings.page.notice;
   $("test").hidden = !settings.test_mode;
   $("user").hidden = settings.test_mode;

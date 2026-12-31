@@ -9,7 +9,7 @@ button{min-height:44px;border:0;background:none;cursor:pointer;border-radius:8px
 [hidden]{display:none!important}
 nav{grid-column:1}main{grid-column:2}aside{grid-column:3}
 nav{width:264px;background:var(--side);color:#fff;display:flex;flex-direction:column;padding:16px 12px;gap:8px}
-nav h1{font-size:20px;font-weight:600;margin:0 8px 8px}
+nav h1{font-size:20px;line-height:1.25;font-weight:600;margin:0;overflow-wrap:anywhere}
 nav ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
 nav li{display:flex;border-radius:8px}nav li.on,nav li:hover{background:#ffffff24}
 nav li button:first-child{flex:1;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -78,3 +78,6 @@ td .math{white-space:nowrap}
 @media(hover:hover){nav .dots{display:none}nav li:hover .dots,nav li:focus-within .dots,nav li.on .dots{display:block}}
 #user{display:flex;align-items:center;gap:8px;border-top:1px solid #ffffff30;padding:8px 0 0 8px}#user span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plain{display:block;overflow:auto}.plain main{display:block;height:auto;max-width:560px;margin:12vh auto;padding:0 16px}a.go{display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none}
+#brand{display:flex;align-items:center;gap:12px;margin:0 8px 8px}#brand p{margin:2px 0 0;font-size:13px;line-height:1.35;color:#cfe0e3}#brand p:empty{display:none}
+#logo{flex:none;max-width:88px;max-height:48px}
+.eg .name{margin:0;color:var(--soft)}@media(min-width:1181px){.eg .name{display:none}}

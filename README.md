@@ -21,6 +21,9 @@ agent: {url: "http://127.0.0.1:8081"}
 core: {url: "http://127.0.0.1:8080"}
 page:
   title: Research chat
+  subtitle: Answers from our papers   # optional, like the next two
+  logo: logo.svg                      # SVG, PNG or WebP, relative to this file; shown on dark
+  icon: icon.svg                      # for the browser tab
   examples: ["What was measured?"]
 pdf_sites: ["https://arxiv.org/pdf/"]
 ```
@@ -54,7 +57,7 @@ scripts/test-image.sh pg-retrieve-chat   # smoke test, needs no other service
 
 The image listens on port 8080 unless the configuration says otherwise. Mount the configuration,
 name it in `PG_RETRIEVE_CHAT_CONFIG`, and probe `/health` and `/ready`. Releases publish it as
-`ghcr.io/mbi-ai-dev/pg-retrieve-chat:<version>`; there is no release yet.
+`ghcr.io/mbi-ai-dev/pg-retrieve-chat:<version>`; so far there are only release candidates.
 
 ## Development
 
