@@ -15,7 +15,7 @@ nav li{display:flex;border-radius:8px}nav li.on,nav li:hover{background:#ffffff2
 nav li button:first-child{flex:1;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 nav li input{flex:1;margin:4px;border:0;border-radius:6px;padding:0 8px;background:#fff;color:#14201f}
 nav small{padding:0 8px;font-size:13px;color:#cfe0e3}
-#new{background:#fff;color:#0e3a44;font-weight:600}
+#new{background:#fff;color:var(--new,#0e3a44);font-weight:600}
 .dots{width:44px;padding:0}
 main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 header{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line)}

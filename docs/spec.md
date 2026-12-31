@@ -67,7 +67,11 @@ instances, which differ only in their configuration:
 - Both are files of the deployment package (SVG, PNG or WebP), relative to the configuration file.
   The server refuses to start when one is missing. It serves them itself, so the content
   security policy stays as it is; the page learns only whether there is a logo, not its path.
-- Not configurable: colours, layout and own style sheets.
+- `page.color` is one optional colour, written `#rrggbb` (decided 2026-12-31). The server derives
+  the shades of the list, buttons and links from it, for light and dark, and darkens or lightens
+  each only as far as readable text needs, so the exact colour may not appear. They are served as
+  `/static/brand/theme.css`.
+- Not configurable: single shades, layout and own style sheets.
 
 ### 3.1 The source panel
 
@@ -174,7 +178,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 
 | Call | Purpose |
 |---|---|
-| `GET /` and static files | the page; `/static/brand/logo` and `/static/brand/icon` are the instance's own (3) |
+| `GET /` and static files | the page; `/static/brand/logo`, `icon` and `theme.css` are the instance's own (3) |
 | `GET /auth/login`, `/auth/callback`; `POST /auth/logout` | sign-in |
 | `GET /chat/session` | display name, agents, texts; 401 without a session |
 | `GET /chat/conversations` | list, paged |
@@ -273,7 +277,7 @@ results from connected accounts too, and tools stay read-only.
 
 ## 9. Configuration, operation, tests
 
-- One YAML file: address of the agent; `title`, `subtitle`, `logo`, `icon` (3), `question`, `intro`,
+- One YAML file: address of the agent; `title`, `subtitle`, `logo`, `icon`, `color` (3), `question`, `intro`,
   `examples` and `notice`;
   `pdf_sites`, `library_access`; the sign-in service, client id and scopes; session times. Secrets come from the
   environment: the client secret or the test token. The server refuses unknown keys.

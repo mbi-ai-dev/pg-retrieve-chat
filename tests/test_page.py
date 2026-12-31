@@ -149,6 +149,7 @@ def test_name_and_logo_of_an_instance(browser: Browser, services: Services, tmp_
     logo = tmp_path / "logo.svg"
     logo.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')
     brand = {"title": "WIDGETS", "subtitle": "Maps for <b>all</b>", "logo": logo, "icon": logo}
+    brand["color"] = "#307bbf"
     config = Config.model_validate({**configuration(services.url).model_dump(), "page": brand})
     with serve(create_app(config, TestMode("t", KEY))) as url:
         page = browser.new_page(viewport={"width": 1300, "height": 800})
@@ -157,6 +158,8 @@ def test_name_and_logo_of_an_instance(browser: Browser, services: Services, tmp_
         expect(page.locator("#subtitle")).to_have_text("Maps for <b>all</b>")
         expect(page.locator("#logo")).to_be_visible()
         page.wait_for_function("document.getElementById('logo').naturalWidth === 40")
+        side = "getComputedStyle(document.getElementById('nav')).backgroundColor"
+        assert page.evaluate(side) == "rgb(39, 100, 155)"
         icon = page.request.get(f"{url}/static/brand/icon")
         assert (icon.headers["content-type"], icon.text()) == ("image/svg+xml", logo.read_text())
         assert str(tmp_path) not in page.request.get(f"{url}/chat/session").text()

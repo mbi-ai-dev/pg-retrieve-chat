@@ -29,6 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from pg_retrieve_chat.access import SignedOutError, SignIn, SignInError, TestMode
+from pg_retrieve_chat.colour import theme
 from pg_retrieve_chat.config import PICTURES, Config
 
 log = logging.getLogger("pg_retrieve_chat")
@@ -211,6 +212,12 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
     async def icon() -> Response:
         return picture(config.page.icon or STATIC / "icon.svg")
 
+    colours = theme(config.page.color)
+
+    @app.get("/static/brand/theme.css")
+    async def theme_css() -> Response:
+        return Response(colours, media_type="text/css")
+
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     # calls ---------------------------------------------------------------------------
@@ -358,6 +365,7 @@ def plain(status: int, title: str, text: str, again: str = "Try again") -> Respo
         '<!DOCTYPE html><html lang="en"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>{html.escape(title)}</title><link rel="stylesheet" href="/static/style.css">'
+        '<link rel="stylesheet" href="/static/brand/theme.css">'
         f'<body class="plain"><main><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>'
         f'<p><a class="go" href="/auth/login">{html.escape(again)}</a></p></main></body></html>',
         status,

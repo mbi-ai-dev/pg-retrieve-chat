@@ -109,6 +109,8 @@ class PageConfig(Section):
     subtitle: str = ""
     logo: Picture | None = None
     icon: Picture | None = None
+    color: str | None = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    """One colour of the instance; the page derives its shades from it."""
     question: str = "What would you like to know?"
     intro: str = ""
     examples: list[str] = []

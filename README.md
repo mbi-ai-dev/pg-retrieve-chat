@@ -24,6 +24,7 @@ page:
   subtitle: Answers from our papers   # optional, like the next two
   logo: logo.svg                      # SVG, PNG or WebP, relative to this file; shown on dark
   icon: icon.svg                      # for the browser tab
+  color: "#307bbf"                    # optional: list, buttons and links in shades of it
   examples: ["What was measured?"]
 pdf_sites: ["https://arxiv.org/pdf/"]
 ```
