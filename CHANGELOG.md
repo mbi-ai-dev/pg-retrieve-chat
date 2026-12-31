@@ -1,3 +1,9 @@
+## v0.1.0rc1 (2026-12-31)
+
+### Feat
+
+- subtitle, logo and icon of an instance (#5)
+
 ## v0.1.0rc0 (2026-12-26)
 
 ### Feat

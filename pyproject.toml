@@ -1,6 +1,6 @@
 [project]
 name = "pg-retrieve-chat"
-version = "0.1.0rc0"
+version = "0.1.0rc1"
 description = "Chat page on top of pg-retrieve-agent"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE", "src/pg_retrieve_chat/static/vendor/licenses/*"]
