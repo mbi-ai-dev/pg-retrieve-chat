@@ -40,6 +40,8 @@ def test_pictures_are_beside_the_configuration(tmp_path: Path) -> None:
         "page: {title: '${MISSING}'}",
         "page: {logo: missing.svg}",
         "page: {logo: chat.yaml}",
+        "page: {color: red}",
+        "page: {color: '#fff;} body{'}",
         SIGN_IN,
         SIGN_IN + "server: {public_url: 'http://chat.example.org'}",
         SIGN_IN + "server: {public_url: 'https://chat.example.org/sub'}",
