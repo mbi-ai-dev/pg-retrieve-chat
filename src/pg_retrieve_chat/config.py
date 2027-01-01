@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping
+from functools import cached_property
 from pathlib import Path
 from typing import Annotated, Any, Self
 from urllib.parse import urlsplit
@@ -23,6 +24,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from pg_retrieve_chat.topics import Topics, read_topics
 
 CONFIG_FILE_VAR = "PG_RETRIEVE_CHAT_CONFIG"
 PICTURES = {".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp"}
@@ -125,6 +128,10 @@ class LibraryAccess(Section):
     hint: str = ""
 
 
+RESERVED = ("title", "folder", "topic", "sort", "cursor", "find", "view")
+"""What else stands beside the filters in a request or in the address of the page."""
+
+
 class DocumentFilter(Section):
     """A field of the documents to filter and sort the list by."""
 
@@ -142,10 +149,29 @@ class DocumentsConfig(Section):
     @field_validator("filters")
     @classmethod
     def _distinct(cls, value: list[DocumentFilter]) -> list[DocumentFilter]:
-        names = [f.field for f in value] + ["title", "folder", "sort", "cursor"]
+        names = [f.field for f in value] + [*RESERVED]
         if len(set(names)) < len(names):
-            raise ValueError("a field twice, or one of title, folder, sort and cursor")
+            raise ValueError(f"a field twice, or one of {', '.join(RESERVED)}")
         return value
+
+
+class TopicsConfig(Section):
+    """The topic browser. The file is relative to the configuration file."""
+
+    file: Path
+    field: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    """The field of the documents that holds the ids of their topics."""
+
+    @field_validator("file")
+    @classmethod
+    def _readable(cls, value: Path, info: ValidationInfo) -> Path:
+        path = Path((info.context or {}).get("folder", ".")) / value
+        read_topics(path)
+        return path
+
+    @cached_property
+    def tree(self) -> Topics:
+        return read_topics(self.file)
 
 
 class Config(Section):
@@ -159,6 +185,7 @@ class Config(Section):
     pdf_sites: list[Annotated[str, AfterValidator(_pdf_site)]] = []
     library_access: list[LibraryAccess] = []
     documents: DocumentsConfig = DocumentsConfig()
+    topics: TopicsConfig | None = None
     open_rights: list[str] = []
 
     @model_validator(mode="after")

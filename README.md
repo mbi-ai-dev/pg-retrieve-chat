@@ -32,6 +32,9 @@ documents:                            # optional: the Papers tab
   filters:                            # fields of the profiles in pg-retrieve; everybody sees the values
     - {field: year, label: Year}
     - {field: kind, label: Kind, values: [note, thesis]}
+topics:                               # optional: the Topics tab
+  file: topics.json                   # the tree, relative to this file; its format: docs/spec.md 3.2
+  field: topics                       # the field of the documents that holds the ids of their topics
 ```
 
 ```sh

@@ -179,7 +179,7 @@ export function SourcePanel({ shown, settings, close, say, hidden }: {
         <div className="pager">
           <button type="button" className="back" aria-label="Previous page" disabled={page === null || page <= 1}
             onClick={() => page !== null && setPage(page - 1)}>‹</button>
-          <span className="page">{page === null ? (whole !== null ? "Whole text" : "Page unknown") : `PDF page ${page}${total ? ` of ${total}` : ""}`}</span>
+          <span className="page" title={page === null ? undefined : "Page of the PDF file; the printed number can differ"}>{page === null ? (whole !== null ? "Whole text" : "Page unknown") : `Page ${page}${total ? ` of ${total}` : ""}`}</span>
           <button type="button" className="forward" aria-label="Next page"
             disabled={page === null || (total !== null && page >= total)}
             onClick={() => page !== null && setPage(page + 1)}>›</button>

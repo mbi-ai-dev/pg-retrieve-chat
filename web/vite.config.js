@@ -7,7 +7,8 @@ const read = (path) => readFileSync(new URL(path, packages));
 
 // Everything that ends up in the built files, with what these packages need themselves.
 const SHIPPED = [
-  "dompurify", "entities", "katex", "linkify-it", "markdown-it", "mdurl", "pdfjs-dist",
+  "d3-color", "d3-dispatch", "d3-drag", "d3-ease", "d3-force", "d3-interpolate", "d3-quadtree", "d3-selection",
+  "d3-timer", "d3-transition", "d3-zoom", "dompurify", "entities", "katex", "linkify-it", "markdown-it", "mdurl", "pdfjs-dist",
   "punycode.js", "react", "react-dom", "scheduler", "uc.micro",
 ];
 

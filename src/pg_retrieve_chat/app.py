@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from pg_retrieve_chat.access import SignedOutError, SignIn, SignInError, TestMode
 from pg_retrieve_chat.colour import theme
-from pg_retrieve_chat.config import PICTURES, Config
+from pg_retrieve_chat.config import PICTURES, Config, TopicsConfig
 from pg_retrieve_chat.reference import reference
 
 log = logging.getLogger("pg_retrieve_chat")
@@ -258,6 +258,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
                 "library_access": [a.model_dump() for a in config.library_access],
                 "open_rights": config.open_rights,
                 "filters": [f.model_dump() for f in config.documents.filters],
+                "topics": config.topics.field if config.topics else None,
             }
         )
 
@@ -336,10 +337,17 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
             }
         )
 
+    @app.get("/chat/topics")
+    async def topics(request: Request) -> Response:
+        await bearer(request)
+        if not config.topics:
+            raise HTTPException(404, "There are no topics.")
+        return JSONResponse(config.topics.tree.model_dump(exclude_defaults=True))
+
     @app.get("/chat/documents")
     async def documents(request: Request) -> Response:
         fields = [f.field for f in config.documents.filters]
-        body, folder = listing(request.query_params.multi_items(), fields)
+        body, folder = listing(request.query_params.multi_items(), fields, config.topics)
         headers = await bearer(request)
         core: httpx2.AsyncClient = request.app.state.core
         if folder:
@@ -479,7 +487,9 @@ def checked(conversation: str) -> str:
     return conversation
 
 
-def listing(given: list[tuple[str, str]], fields: list[str]) -> tuple[dict[str, Any], str]:
+def listing(
+    given: list[tuple[str, str]], fields: list[str], topics: TopicsConfig | None = None
+) -> tuple[dict[str, Any], str]:
     """The core's request for a list of documents, from the page's; and the folder."""
     values = dict(given)
     filters: dict[str, Any] = {}
@@ -489,6 +499,12 @@ def listing(given: list[tuple[str, str]], fields: list[str]) -> tuple[dict[str, 
     folder = values.pop("folder", "")
     if folder and not COLLECTION.fullmatch(folder):
         raise HTTPException(404, "There is no such folder.")
+    if topics and "topic" in values:
+        if topics.field in values:
+            raise HTTPException(422, "A topic, or a filter by its field, but not both.")
+        filters[topics.field] = topics.tree.below(values.pop("topic"))
+        if not filters[topics.field]:
+            raise HTTPException(404, "There is no such topic.")
     if "cursor" in values:
         body["cursor"] = values.pop("cursor")
     if "sort" in values:

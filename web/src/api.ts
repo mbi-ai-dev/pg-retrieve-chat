@@ -13,6 +13,13 @@ export interface Session {
   library_access: { label: string; template: string; hint?: string }[];
   open_rights: string[];
   filters: Filter[];
+  /** The field that holds the topics of a document, if there is a topic browser. */
+  topics: string | null;
+}
+/** A topic as in the file of the deployment. */
+export interface Topic {
+  id: string; title: string; parent?: string; description?: string; related?: string[];
+  page?: { collection: string; doc_id: string };
 }
 /** A field to filter the list of documents by. */
 export interface Filter { field: string; label: string; values: string[] }
@@ -114,6 +121,7 @@ const documentPath = (collection: string, doc: string) =>
   `/chat/documents/${collection.split("/").map(part).join("/")}/${part(doc)}`;
 export const collections = async () =>
   (await json<{ collections: Collection[] }>("GET", "/chat/collections")).collections;
+export const topics = async () => (await json<{ topics: Topic[] }>("GET", "/chat/topics")).topics;
 export const documents = (wanted: Record<string, string>) =>
   json<{ documents: Listed[]; next: string | null }>("GET", `/chat/documents?${new URLSearchParams(wanted)}`);
 export const about = (collection: string, doc: string) => json<About>("GET", documentPath(collection, doc));

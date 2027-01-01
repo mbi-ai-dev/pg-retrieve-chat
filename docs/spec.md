@@ -1,7 +1,7 @@
 # pg-retrieve-chat: specification
 
-Status: **draft, 2026-12-24.** Steps 1 (without the topic
-browser) and 2 of section 10 are built. "Proposed" marks choices that need a decision; section 11 lists them together with
+Status: **draft, 2026-12-24.** Steps 1 to 7 of section 10
+are built; of step 7, asking about a topic is not. "Proposed" marks choices that need a decision; section 11 lists them together with
 what is still to be checked.
 
 ## 1. Purpose and scope
@@ -56,7 +56,7 @@ browser ──── chat server ────► agent ────► core
 **Later:** feedback on answers, export, asking a
 question again in a changed form, further languages for the page itself.
 
-**Tabs** (wished for 2027-01-01; Topics is not built): **Chat**, **Papers** (3.3) and **Topics** (3.2),
+**Tabs** (wished for 2027-01-01): **Chat**, **Papers** (3.3) and **Topics** (3.2),
 at the top of the page.
 
 - The list of conversations belongs to the Chat tab; in Papers the folders are in its place. The source
@@ -66,14 +66,14 @@ at the top of the page.
 - Changing the tab does not stop an answer that is being written, and each tab keeps its place.
 - Topics appears only when the deployment provides topics.
 
-**Commands** (decided 2027-01-01; `/topics` and `/graph` come with the Topics tab). A question that starts with `/`
+**Commands** (decided 2027-01-01). A question that starts with `/`
 is a command. The page carries it out itself; it never goes to the agent or the model.
 
 | Command | What it does |
 |---|---|
 | `/papers [words]` | open Papers, with the words as title filter |
-| `/topics [name]` | open Topics as a tree, with the name as search |
-| `/graph` | open Topics as a graph |
+| `/topics [name]` | open Topics as a tree, with the name as search; only with topics |
+| `/graph` | open Topics as a graph; only with topics |
 | `/new` | start a new conversation |
 | `/tokens` | open the personal tokens (7) |
 | `/help` | list the commands |
@@ -127,13 +127,13 @@ the document with the rights the user has themselves:
 - Library links are templates in the configuration (`library_access`: label, template and
   a list of publisher addresses, if it should not apply to all). There can be several.
 
-**Page numbers** are those of the PDF file and labelled so ("PDF page 37"), because the printed
-number can differ. The published version can have other pages than the preprint that was read;
+**Page numbers** are those of the PDF file, because the printed number can differ. The panel says
+"Page 2 of 14" (decided 2027-01-01), with this in the tooltip; a copied answer says "PDF page 37". The published version can have other pages than the preprint that was read;
 the panel then names section and version too.
 
 **In the list under an answer** a source is labelled with the id of its document and the page, as in
 `ins1234:55`, or only the id when no page is known (decided 2027-01-01). "PDF page 55" there read as if
-the PDF would open, while the text is the first view. The panel and a copied answer keep the long form.
+the PDF would open, while the text is the first view. A copied answer keeps the long form.
 
 **A source without a page** (decided 2027-01-01), such as a web page or a summary, is looked up when it is
 opened. A document without page data is shown as its whole text, with the passage highlighted as above.
@@ -173,12 +173,12 @@ Wished for by the user (2026-12-24): find documents without a question.
   the topic search marks its hits. Documents are not nodes.
 - **The tree stays the first view** (decided 2027-01-01). It works on a phone, with the keyboard and with a
   screen reader; the graph shows nothing that the tree and the topic pages do not.
-- **"Ask about this topic"** starts a conversation limited to the documents of the topic and its
+- **"Ask about this topic"** (not built: it needs a limit per conversation in the agent) starts a conversation limited to the documents of the topic and its
   subtopics. The limit is shown at the question and can be removed.
 - **Numbers and lists contain only what the user may read,** since they would otherwise reveal
   hidden documents.
 
-What it needs, and does not exist yet:
+What it needs from outside the chat:
 
 - **The tree and its assignment to documents.** Neither core nor agent has a taxonomy. Proposed
   2026-12-30: a deployment that has one keeps the tree (ids, names, descriptions, order) as a file
@@ -216,6 +216,13 @@ the tree.
   document whose text is shown as the longer description, read with the user's own rights.
 - **Documents of a topic** are those with its id or the id of a topic below it. The core compares
   whole values, so the server sends all these ids as a list.
+  Collections without the field contribute none. A topic page has the filters of 3.3 except one by this
+  field.
+- **Places in the graph** are calculated once from the file, without chance, so the same file always
+  gives the same picture. With a topic selected, its neighbours stand out.
+  Names keep their size on the screen; where they would cover each other, the selected topic, hits,
+  neighbours and upper levels come first, and the others appear when the view is enlarged. The canvas cannot be used with
+  the keyboard or a screen reader; it says so and points to the tree.
 - **No numbers of documents** at first: the core does not count per value, and a fixed number in
   the file would count documents that the user may not read.
 - Everybody who can sign in sees the names and descriptions in the file, also of topics where they
@@ -315,7 +322,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `GET /chat/documents/{collection}/{doc_id}` | with `page`, the text of a page, for the source panel; without, what the panel needs besides: whether it has pages, its addresses and its reference |
 | `GET /chat/collections` | the names of the collections the user may read, for the folders (3.3), with their number of documents and the types of their fields |
 | `GET /chat/documents` | the document list (3.3), paged |
-| `GET /chat/topics` | the topics file (3.2); not built |
+| `GET /chat/topics` | the topics file (3.2); 404 without topics |
 | `GET` and `POST /chat/tokens`, `DELETE /chat/tokens/{id}` | personal tokens (7); 404 in test mode |
 | `POST /chat/responses` | ask; the answer is a stream of events |
 | `GET /health`, `/ready` | for the platform; both only say that the server runs, so that the page can still explain when the agent is down |
@@ -325,7 +332,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
   `/chat/` and `/static/`.
 - Everything else is 404. The server does not forward unknown paths, headers or cookies.
 - `GET /chat/documents` accepts the title, a folder, the configured filter fields (`kind=`, or
-  `year.from=` and `year.to=`), the order and the cursor only; later also a topic. The server builds the core's request from them, with the user's
+  `year.from=` and `year.to=`), the order, the cursor and a topic (3.2) only. The server builds the core's request from them, with the user's
   token; it passes on no filter that is not configured.
 - `POST /chat/responses` accepts `model`, `input` and `conversation` only. The server sets
   `stream` and `store`.
@@ -437,7 +444,7 @@ results from connected accounts too, and tools stay read-only.
 
 - One YAML file: address of the agent; `title`, `subtitle`, `logo`, `icon`, `color` (3), `question`, `intro`,
   `examples` and `notice`;
-  `pdf_sites`, `library_access`; `documents.filters` and `documents.links` (3.3); `topics` (3.2), not built; the sign-in service, client id and scopes; session times. Secrets come from the
+  `pdf_sites`, `library_access`; `documents.filters` and `documents.links` (3.3); `topics.file` and `topics.field` (3.2); the sign-in service, client id and scopes; session times. Secrets come from the
   environment: the client secret or the test token. The server refuses unknown keys.
 - One container of its own, one replica, no database, published like the agent's image. It runs
   under any user id with a read-only file system, and holds the page and its libraries.

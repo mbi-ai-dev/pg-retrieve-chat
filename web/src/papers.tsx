@@ -4,6 +4,7 @@ import { Title } from "./answer";
 import * as api from "./api";
 import type { Collection, Filter, Listed } from "./api";
 import { papersHash, type PapersPlace } from "./place";
+import { Tree, type Node } from "./tree";
 
 export interface Folder { name: string; path: string; documents: number; children: Folder[] }
 
@@ -46,35 +47,9 @@ export function useCollections(active: boolean) {
 // left side -----------------------------------------------------------------------------------
 
 export function Folders({ root, place, chosen }: { root: Folder; place: PapersPlace; chosen: () => void }) {
-  return (
-    <ul className="folders">
-      <Branch folder={root} place={place} chosen={chosen} />
-    </ul>
-  );
-}
-
-function Branch({ folder, place, chosen }: { folder: Folder; place: PapersPlace; chosen: () => void }) {
-  const here = folder.path === place.folder;
-  const above = within(place.folder, folder.path);
-  const [open, setOpen] = useState(above);
-  useEffect(() => { if (above) setOpen(true); }, [above, place.folder]);
-  const more = folder.children.length > 0;
-  return (
-    <li>
-      <div className={here ? "on" : ""}>
-        {more && folder.path ? (
-          <button type="button" className="twist" aria-expanded={open}
-            aria-label={`${open ? "Close" : "Open"} ${folder.name}`} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button>
-        ) : <span className="twist" />}
-        <a href={papersHash({ ...place, folder: folder.path })} aria-current={here ? "page" : undefined} onClick={chosen}>
-          <span>{folder.name}</span><small>{folder.documents}</small>
-        </a>
-      </div>
-      {more && open && (
-        <ul>{folder.children.map((f) => <Branch key={f.path} folder={f} place={place} chosen={chosen} />)}</ul>
-      )}
-    </li>
-  );
+  const node = (f: Folder): Node => ({ key: f.path, name: f.name, count: f.documents, children: f.children.map(node) });
+  return <Tree nodes={[node(root)]} here={place.folder} above={(path) => within(place.folder, path)}
+    href={(folder) => papersHash({ ...place, folder })} chosen={chosen} />;
 }
 
 // right side ----------------------------------------------------------------------------------
@@ -86,45 +61,10 @@ export function Papers({ root, collections, filters, place, open, current }: {
   open: (document: Listed) => void; current: string | null;
 }) {
   const { folder, wanted } = place;
-  const key = papersHash(place);
-  const [found, setFound] = useState<{ key: string; folder: string; result: Found | string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const now = useRef(key);
-  now.current = key;
-
-  const load = useCallback(async (cursor?: string) => {
-    setBusy(true);
-    try {
-      const got = await api.documents({ ...wanted, ...(folder && { folder }), ...(cursor && { cursor }) });
-      if (now.current !== key) return; // the user moved on
-      setFound((old) => {
-        const before = cursor && old && typeof old.result !== "string" ? old.result.documents : [];
-        return { key, folder, result: { documents: [...before, ...got.documents], next: got.next } };
-      });
-    } catch (error) {
-      if (now.current !== key) return;
-      if (!(error instanceof api.CallError) || error.code === "signed_out" || cursor) throw error;
-      setFound({ key, folder, result: error.message });
-    } finally {
-      if (now.current === key) setBusy(false);
-    }
-  }, [key]); // folder and wanted are in the key
-
-  useEffect(() => void load(), [load]);
-
-  const fields = useMemo(() => {
-    const types: Record<string, string> = {};
-    for (const c of collections) if (within(c.name, folder)) Object.assign(types, c.fields);
-    return types;
-  }, [collections, folder]);
   const steps = folder ? folder.split("/") : [];
   let here: Folder | undefined = root;
   for (const step of steps) here = here?.children.find((f) => f.name === step);
-  const change = (next: Record<string, string>) => location.replace(papersHash({ folder, wanted: { ...wanted, ...next } }));
-  const usable = filters.filter((f) => fields[f.field]);
-  const result = found?.folder === folder ? found.result : null; // the old list stays until the filter is done
-  const narrowed = Object.keys(wanted).some((name) => name !== "sort" && wanted[name]);
-
+  const inside = useMemo(() => collections.filter((c) => within(c.name, folder)), [collections, folder]);
   return (
     <div className="wrap papers">
       <nav className="path" aria-label="Folder">
@@ -143,6 +83,58 @@ export function Papers({ root, collections, filters, place, open, current }: {
           ))}
         </ul>
       )}
+      <Documents within={folder ? { folder } : {}} collections={inside} filters={filters} wanted={wanted}
+        address={(wanted) => papersHash({ folder, wanted })} open={open} current={current} />
+    </div>
+  );
+}
+
+/** The documents of a folder or of a topic, with filters and order. */
+export function Documents({ within, collections, filters, wanted, address, open, current }: {
+  within: { folder?: string; topic?: string }; collections: Collection[]; filters: Filter[];
+  wanted: Record<string, string>; address: (wanted: Record<string, string>) => string;
+  open: (document: Listed) => void; current: string | null;
+}) {
+  const place = JSON.stringify(within);
+  const key = JSON.stringify([within, Object.entries(wanted).filter(([, v]) => v)]);
+  const [found, setFound] = useState<{ key: string; place: string; result: Found | string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const now = useRef(key);
+  now.current = key;
+
+  const load = useCallback(async (cursor?: string) => {
+    setBusy(true);
+    try {
+      const used = Object.fromEntries(Object.entries(wanted).filter(([, v]) => v));
+      const got = await api.documents({ ...used, ...within, ...(cursor && { cursor }) });
+      if (now.current !== key) return; // the user moved on
+      setFound((old) => {
+        const before = cursor && old && typeof old.result !== "string" ? old.result.documents : [];
+        return { key, place, result: { documents: [...before, ...got.documents], next: got.next } };
+      });
+    } catch (error) {
+      if (now.current !== key) return;
+      if (!(error instanceof api.CallError) || error.code === "signed_out" || cursor) throw error;
+      setFound({ key, place, result: error.message });
+    } finally {
+      if (now.current === key) setBusy(false);
+    }
+  }, [key]); // the place and the filters are in the key
+
+  useEffect(() => void load(), [load]);
+
+  const fields = useMemo(() => {
+    const types: Record<string, string> = {};
+    for (const c of collections) Object.assign(types, c.fields);
+    return types;
+  }, [collections]);
+  const change = (next: Record<string, string>) => location.replace(address({ ...wanted, ...next }));
+  const usable = filters.filter((f) => fields[f.field]);
+  const result = found?.place === place ? found.result : null; // the old list stays until the filter is done
+  const narrowed = Object.keys(wanted).some((name) => name !== "sort" && wanted[name]);
+
+  return (
+    <>
       <form className="filters" onSubmit={(e) => e.preventDefault()}>
         {fields.title && <Field label="Words in the title" value={wanted.title} change={(title) => change({ title })} />}
         {usable.map((f) => <FilterField key={f.field} filter={f} type={fields[f.field]!} wanted={wanted} change={change} />)}
@@ -177,7 +169,7 @@ export function Papers({ root, collections, filters, place, open, current }: {
                   <button type="button" className={id === current ? "on" : ""} onClick={() => open(d)}>
                     <b><Title text={d.title || d.doc_id} /></b>
                     {d.summary && <span>{d.summary}</span>}
-                    <small>{[...details(d), d.collection === folder ? "" : d.collection].filter(Boolean).join(" · ")}</small>
+                    <small>{[...details(d), d.collection === within.folder ? "" : d.collection].filter(Boolean).join(" · ")}</small>
                   </button>
                 </li>
               );
@@ -188,14 +180,14 @@ export function Papers({ root, collections, filters, place, open, current }: {
           )}
         </>
       )}
-    </div>
+    </>
   );
 }
 
 const details = (d: Listed) => Object.values(d.fields ?? {}).flat().filter((v) => v !== null && v !== "").map(String);
 
 /** A text field that takes effect shortly after typing. */
-function Field({ label, value = "", change, type = "search" }: {
+export function Field({ label, value = "", change, type = "search" }: {
   label: string; value?: string | undefined; change: (value: string) => void; type?: string;
 }) {
   const [typed, setTyped] = useState(value);
