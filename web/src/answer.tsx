@@ -121,6 +121,14 @@ const place = (s: Source) => {
   return a === b ? `PDF page ${a}` : `PDF pages ${a}–${b}`;
 };
 
+/** The short form for the list: the id of the document, with the page where it is known. */
+const label = (s: Source) => {
+  if (s.server !== "core") return s.server ?? "";
+  if (!s.pages) return s.doc_id;
+  const [a, b] = s.pages;
+  return `${s.doc_id}:${a === b ? a : `${a}–${b}`}`;
+};
+
 /** The sources of an answer in the order of their numbers. */
 class Sources {
   readonly list: { key: string; source: Source; sentence: string }[] = [];
@@ -157,10 +165,10 @@ function textOf({ text, annotations = [] }: Part, sources: Sources, show: Show):
   replaceMarks(box, (n) => {
     const c = cited[n];
     if (!c) return null;
-    const label = `Source ${c.at + 1}: ${c.source.title || ""} ${place(c.source)}`.trim();
+    const name = `Source ${c.at + 1}: ${c.source.title || ""} ${label(c.source)}`.trim();
     const button = document.createElement("button");
-    Object.assign(button, { className: "c", title: label, textContent: String(c.at + 1) });
-    button.setAttribute("aria-label", label);
+    Object.assign(button, { className: "c", title: name, textContent: String(c.at + 1) });
+    button.setAttribute("aria-label", name);
     button.onclick = () => {
       unlight();
       button.classList.add("on");
@@ -237,7 +245,7 @@ export function Answer({ turn, show, say }: { turn: Turn; show: Show; say: (text
             {sources.map(({ key, source, sentence }, i) => (
               <li key={key}>
                 <button type="button" onClick={() => { unlight(); show(source, sentence); }}>
-                  <b>{i + 1}</b><Title text={source.title || source.doc_id} /><i>{place(source)}</i>
+                  <b>{i + 1}</b><Title text={source.title || source.doc_id} /><i>{label(source)}</i>
                 </button>
               </li>
             ))}

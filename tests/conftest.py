@@ -157,13 +157,16 @@ def personal(number: int, label: str, **more: Any) -> dict[str, Any]:
     return token | more
 
 
+WHOLE = "# Whole\n\nAll of it.\n\nThe Alpha widget has a mass of 12.4 kg."
+
+
 def record_of(path: str) -> Any:
     name, doc = path.removeprefix("v1/collections/").split("/documents/")
     paged = name != "wiki"
     return {
         "collection": name, "doc_id": doc, "title": f"The record of {doc}", "version": "v1",
         "metadata": {"internal": "secret"}, "source": {"url": f"https://papers.example.org/pdf/{doc}"},
-        "pages": [[1, 0]] if paged else None, "n_pages": 4, "text": "# Whole\n\nAll of it.",
+        "pages": [[1, 0]] if paged else None, "n_pages": 4, "text": WHOLE,
     }  # fmt: skip
 
 
@@ -212,6 +215,13 @@ def answer(text: str, *, broken: bool = False) -> Iterator[dict[str, Any]]:
     notes = [note(text, "s1", "alpha")] if "[s1]" in text else []
     notes += [note(text, "s2", "closed")] if "[s2]" in text else []
     notes += [note(text, "s3", "scan", SCAN, pages=[1, 1])] if "[s3]" in text else []
+    nowhere: dict[str, Any] = {"pages": None, "heading_path": []}
+    notes += (
+        [note(text, "s4", "site", collection="wiki", lines=[1, 5], **nowhere)]
+        if "[s4]" in text
+        else []
+    )
+    notes += [note(text, "s5", "beta", "", lines=None, **nowhere)] if "[s5]" in text else []
     done = {**message, "content": [{**part, "text": text, "annotations": notes}]}
     body = {"status": "completed", "output": [call, done]}
     yield {"type": "response.completed", "response": body}

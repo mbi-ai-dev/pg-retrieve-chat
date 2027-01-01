@@ -131,6 +131,15 @@ the document with the rights the user has themselves:
 number can differ. The published version can have other pages than the preprint that was read;
 the panel then names section and version too.
 
+**In the list under an answer** a source is labelled with the id of its document and the page, as in
+`ins1234:55`, or only the id when no page is known (decided 2027-01-01). "PDF page 55" there read as if
+the PDF would open, while the text is the first view. The panel and a copied answer keep the long form.
+
+**A source without a page** (decided 2027-01-01), such as a web page or a summary, is looked up when it is
+opened. A document without page data is shown as its whole text, with the passage highlighted as above.
+One with pages opens at its first page, and the panel says that the cited page is not known. Where there
+is no PDF to show, as for a summary, the button for it is off and its tooltip says so.
+
 **Which PDFs can be shown inside the page:** those from the sites listed in `pdf_sites`, if the
 site lets other pages load its files. The browser fetches them directly.
 
