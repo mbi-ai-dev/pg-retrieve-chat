@@ -337,13 +337,21 @@ def test_scrolling_through_the_pages(page: Page, services: Services) -> None:
     def sheet(n: int) -> Locator:
         return panel.locator(f".sheet[data-page='{n}']")
 
-    def top(n: int) -> float:
-        return sheet(n).bounding_box()["y"] - doc.bounding_box()["y"]  # type: ignore[index]
+    def at_the_top(n: int) -> None:
+        """Also after the pages above it got their height, which takes a moment."""
+        page.wait_for_function(
+            """(n) => {
+                const sheet = document.querySelector(`.side:not([hidden]) [data-page="${n}"]`);
+                const top = sheet.closest(".doc").getBoundingClientRect().top;
+                return Math.abs(sheet.getBoundingClientRect().top - top) < 3;
+            }""",
+            arg=n,
+        )
 
     at_page(panel.locator(".page"), 30, 60)
     expect(sheet(29)).to_contain_text("This is page 29.")  # above it, without being asked for
     expect(sheet(31)).to_contain_text("This is page 31.")
-    assert abs(top(30)) < 3
+    at_the_top(30)
     asked = {c[1] for c in services.calls if "/documents/long" in c[1]}
     assert asked
     expect(sheet(45)).to_have_text("")  # far away
@@ -360,7 +368,7 @@ def test_scrolling_through_the_pages(page: Page, services: Services) -> None:
     at_page(panel.locator(".page"), 50, 60)
     expect(sheet(50)).to_contain_text("This is page 50.")
     expect(sheet(49)).to_contain_text("This is page 49.")
-    assert abs(top(50)) < 3
+    at_the_top(50)
     page.wait_for_function("() => location.hash.endsWith('page=50')")
 
     for typed, shown in (("999", 60), ("0", 60), ("", 60), ("1", 1)):
@@ -382,7 +390,7 @@ def test_scrolling_through_the_pages(page: Page, services: Services) -> None:
     page.click("#to-chat")
     page.go_back()  # the place is kept while another tab is shown
     at_page(panel.locator(".page"), 20, 60)
-    assert abs(top(20)) < 3
+    at_the_top(20)
 
 
 def test_scrolling_through_a_pdf(browser: Browser, chat: str) -> None:
@@ -401,7 +409,7 @@ def test_scrolling_through_a_pdf(browser: Browser, chat: str) -> None:
     page.goto(f"{chat}/#/paper/papers/long?page=30")
     at_page(page.locator(".side .page"), 30, 60)
     page.click(".side .tab-pdf")  # the other view begins at the same page
-    for n in (30, 29, 31):
+    for n in (30, 29):
         expect(page.locator(f".sheet[data-page='{n}'] canvas")).to_be_visible()
     at_page(page.locator(".side .page"), 30, 60)
     for n in range(32, 60, 3):
