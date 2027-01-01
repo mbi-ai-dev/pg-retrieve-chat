@@ -175,7 +175,8 @@ def record_of(path: str) -> Any:
         "metadata": {"internal": "secret", "collaborations": ["WIDGET"], "year": 1999},
         "aliases": [f"doi:10.1234/{doc}", "arxiv:hep-ex/9901001"] if paged else [],
         "source": {"url": f"https://papers.example.org/pdf/{doc}"},
-        "pages": [[1, 0]] if paged else None, "n_pages": 4, "text": WHOLE,
+        "pages": [[1, 0]] if paged else None, "n_pages": {"long": 60, "drawn": 1}.get(doc, 4),
+        "text": WHOLE,
     }  # fmt: skip
 
 
@@ -194,6 +195,9 @@ DRAWN = """Before.
 
 def page_of(path: str, number: int) -> Any:
     doc = path.rsplit("/", 1)[1]
+    if doc == "long" and number <= 60:  # pages of different heights
+        more = "\n\n".join(f"Line {n}." for n in range(5 + number * 7 % 40))
+        return {"text": f"This is page {number}.\n\n{more}", "lines": [1, 99]}
     if number > 4:
         return JSONResponse({"error": "no_page", "message": f"no page {number}"}, 404)
     if doc == "drawn":

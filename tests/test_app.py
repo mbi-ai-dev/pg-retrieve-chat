@@ -38,7 +38,8 @@ def test_a_question_is_streamed(client: httpx2.Client, services: Services) -> No
 
 def test_leaving_ends_the_turn(client: httpx2.Client, services: Services) -> None:
     with client.stream("POST", "/chat/responses", json={"model": "w", "input": "slow"}) as answer:
-        assert "1" in next(answer.iter_text())  # the first event arrives before the last is made
+        pieces = answer.iter_text()  # kept, since the stream ends when it is thrown away
+        assert "1" in next(pieces)  # the first event arrives before the last is made
         assert not services.left.is_set()
     assert services.left.wait(5)
 

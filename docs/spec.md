@@ -122,13 +122,23 @@ instances, which differ only in their configuration:
 
 Title, section and page of a source, in a tab of its own over the whole page (3), or beside the
 answer for a source that has no address. The
-user switches between two views of the same page (decided 2026-12-24) and can page through:
+user switches between two views of the same page (decided 2026-12-24):
 
 - **Text:** the stored Markdown of the page. The paragraph or table row that shares most numbers
   and words with the cited statement is highlighted, when one stands out. This is a help for the
   eye, not a proof: a citation names a page, not a sentence. It comes from
   the core with the user's own rights. Proposed as the first view; the last choice is remembered.
 - **PDF:** the original from its source, at the cited page. The passage is not highlighted there.
+
+**The pages follow each other** (wished for 2027-01-02) and are read by scrolling, in both views.
+
+- A line with its number begins each page. Only pages near the screen are loaded, and only a few of a PDF stay
+  drawn, so a long thesis needs no more than a short note.
+- What is being read does not move when pages above it get their height.
+- The page in the middle of the screen is the shown one, in the address and for a change of the view.
+- The page number is a field: a number and Enter lead there, one beyond the end to the last page.
+  The buttons beside it, Home and End work as well.
+- A page that has no text, or cannot be read, says so in its place.
 
 **When a view cannot be shown** (decided 2026-12-24), the panel says why and offers ways to get
 the document with the rights the user has themselves:
