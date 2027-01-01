@@ -1,3 +1,11 @@
+## v0.1.0rc6 (2027-01-01)
+
+### Feat
+
+- figures of a document in the source panel (#16)
+- topic browser with tree, topic pages and graph (#15)
+- reference of a source with publisher link and BibTeX, and copy symbols (#14)
+
 ## v0.1.0rc5 (2027-01-01)
 
 ### Fix
