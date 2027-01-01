@@ -163,6 +163,14 @@ def test_finding_topics(page: Page) -> None:
 
 
 def test_graph_of_topics(page: Page) -> None:
+    page.evaluate("""() => {
+        const pen = CanvasRenderingContext2D.prototype, stroke = pen.stroke;
+        window.dashed = 0;
+        pen.stroke = function () {
+            window.dashed += this.getLineDash().length > 0;
+            return stroke.call(this);
+        };
+    }""")
     page.fill("#ask", "/graph")
     page.keyboard.press("Enter")
     canvas = page.locator("#graph canvas")
@@ -179,8 +187,10 @@ def test_graph_of_topics(page: Page) -> None:
     }"""
     page.wait_for_function("document.querySelector('#graph canvas').width > 300")
     page.wait_for_timeout(100)
+    assert page.evaluate("window.dashed") == 0
     canvas.click(position=canvas.evaluate(spot, "Salts"))
     expect(page.locator("#graph .beside h2")).to_have_text("Salts")
+    page.wait_for_function("window.dashed > 0")  # links between topics, of the selected one only
     assert page.url.endswith("#/graph/salts")
     expect(page.locator("#nav")).to_be_hidden()
     page.wait_for_timeout(200)

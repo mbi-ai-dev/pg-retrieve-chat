@@ -75,6 +75,8 @@ export function Graph({ topics, selected, marked, shown, choose }: {
       pen.translate(view.x, view.y);
       pen.scale(view.k, view.k);
       for (const l of lines) {
+        // the links across the tree would cover it, so they are drawn for the selected topic only
+        if (!l.tree && l.source.topic.id !== selected && l.target.topic.id !== selected) continue;
         pen.globalAlpha = dim(l.source) || dim(l.target) ? 0.25 : 0.8;
         pen.setLineDash(l.tree ? [] : [5, 5]);
         pen.strokeStyle = l.tree ? soft : act;
