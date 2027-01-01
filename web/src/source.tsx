@@ -5,9 +5,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { Title } from "./answer";
 import * as api from "./api";
 import type { Session, Source } from "./api";
-import { paperHash } from "./place";
 import { render } from "./render";
-import { CopySign, TabSign } from "./signs";
+import { CopySign } from "./signs";
 
 const VIEW = "pg-retrieve-chat.view";
 
@@ -161,9 +160,6 @@ export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
       <div className="top">
         <div>
           <Title as="h2" text={source.title || source.doc_id} />
-          {close && source.server === "core" && (
-            <a className="to-tab" href={paperHash({ ...source, page: page ?? 1 })} aria-label="Open in a tab" title="Open in a tab"><TabSign /></a>
-          )}
           {close && <button type="button" className="close" aria-label="Close source" onClick={close}>✕</button>}
         </div>
         {reference && (

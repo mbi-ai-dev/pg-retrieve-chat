@@ -238,6 +238,7 @@ def answer(text: str, *, broken: bool = False) -> Iterator[dict[str, Any]]:
         if "[s4]" in text
         else []
     )
+    notes += [note(text, "s6", "code", server="code", pages=None)] if "[s6]" in text else []
     notes += [note(text, "s5", "beta", "", lines=None, **nowhere)] if "[s5]" in text else []
     done = {**message, "content": [{**part, "text": text, "annotations": notes}]}
     body = {"status": "completed", "output": [call, done]}

@@ -75,11 +75,10 @@ def test_a_question_an_answer_and_its_source(page: Page) -> None:
     expect(page.locator(".src .katex")).to_have_count(1)  # the formula in the title
     page.click(".a .c")
     expect(page.locator(".side .doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
-    expect(page.locator(".side .page")).to_have_text("Page 3")
+    expect(page.locator(".side .page")).to_have_text("Page 3 of 4")
     expect(page.locator(".side .tab-pdf")).to_be_disabled()  # the link is not a PDF we may load
     page.click(".side .forward")
     expect(page.locator(".side .doc")).to_contain_text("This is page 4.")
-    page.click(".side .forward")  # there is no page 5
     expect(page.locator(".side .page")).to_have_text("Page 4 of 4")
     expect(page.locator(".side .forward")).to_be_disabled()
 
@@ -109,6 +108,7 @@ def test_reference_of_a_source(page: Page) -> None:
     page.get_by_role("button", name="Copy reference as BibTeX").click()
     expect(page.locator("#toast")).to_have_text("Copied as BibTeX.")
     assert page.evaluate("navigator.clipboard.readText()").startswith("@misc{alpha,")
+    page.click("#to-chat")
     page.get_by_role("button", name="Copy answer with sources").click()
     expect(page.locator("#toast")).to_have_text("Copied.")
 
@@ -120,13 +120,15 @@ def test_sources_without_a_page(page: Page, services: Services) -> None:
     page.click(".src button >> nth=0")  # a document without pages: its whole text
     expect(page.locator(".side .page")).to_have_text("Whole text")
     expect(page.locator(".side .doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
+    page.click("#to-chat")
     page.click(".src button >> nth=1")  # one with pages
-    expect(page.locator(".side .page")).to_have_text("Page 1 of 4")
-    expect(page.locator(".side .doc-place")).to_contain_text("The cited page is not known")
-    expect(page.locator(".side .doc")).to_contain_text("This is page 1.")
-    expect(page.locator(".side .tab-pdf")).to_be_enabled()  # the citation had no address
-    page.click(".side .forward")
-    expect(page.locator(".side .doc")).to_contain_text("This is page 2.")
+    side = page.locator(".side:visible")
+    expect(side.locator(".page")).to_have_text("Page 1 of 4")
+    expect(side.locator(".doc-place")).to_contain_text("The cited page is not known")
+    expect(side.locator(".doc")).to_contain_text("This is page 1.")
+    expect(side.locator(".tab-pdf")).to_be_enabled()  # the citation had no address
+    side.locator(".forward").click()
+    expect(side.locator(".doc")).to_contain_text("This is page 2.")
 
 
 def test_harmful_text_does_nothing(page: Page, services: Services) -> None:
@@ -278,14 +280,18 @@ def test_opening_papers(page: Page) -> None:
 def test_papers_in_tabs(page: Page) -> None:
     tabs, panel = page.locator("#opened li"), page.locator("main .side:visible")
     ask(page)
-    page.click(".a .c")
-    beside = page.locator("aside.side")
-    beside.locator(".forward").click()
-    expect(beside.locator(".page")).to_have_text("Page 4")
-    beside.get_by_label("Open in a tab").click()
+    page.click(".a .c")  # a source opens in a tab at once
     expect(tabs).to_have_count(1)
-    expect(panel.locator(".page")).to_contain_text("Page 4")
-    expect(beside).to_be_hidden()
+    expect(page.locator("aside.side")).to_have_count(0)
+    expect(panel.locator(".page")).to_have_text("Page 3 of 4")
+    panel.locator(".forward").click()
+    expect(panel.locator(".page")).to_have_text("Page 4 of 4")
+    page.go_back()
+    expect(page.locator("#talk")).to_be_visible()
+    page.click(".a .c")  # the same tab, at the cited passage again
+    expect(panel.locator(".page")).to_have_text("Page 3 of 4")
+    expect(panel.locator(".lit")).to_be_visible()
+    expect(tabs).to_have_count(1)
 
     page.click("#to-papers")
     page.click("#nav .folders >> text=papers")
@@ -314,16 +320,15 @@ def test_papers_in_tabs(page: Page) -> None:
     assert "#/paper/" in kept
     assert "record" not in kept
 
-    tabs.nth(1).get_by_role(
-        "button"
-    ).click()  # to the next, then the one before, then where one was
+    # to the next, then the one before, then where one was
+    tabs.nth(1).get_by_label("Close").click()
     expect(tabs).to_have_count(2)
     expect(tabs.nth(1)).to_have_class("on")
     tabs.nth(0).locator("a").click(button="middle")
     expect(tabs).to_have_count(1)
     page.click("#to-papers")
     tabs.locator("a").click()
-    tabs.get_by_role("button").click()
+    tabs.get_by_label("Close").click()
     expect(tabs).to_have_count(0)
     expect(page.locator("#papers")).to_be_visible()
     refused = {"error": "not_found", "message": "There is no such document."}
@@ -333,19 +338,47 @@ def test_papers_in_tabs(page: Page) -> None:
     expect(tabs).to_have_text(["x\u2715"])
 
 
+def test_a_tab_in_its_own_window(page: Page) -> None:
+    ask(page)
+    page.click(".a .c")
+    page.click(".side .forward")
+    expect(page.locator(".side .page")).to_have_text("Page 4 of 4")
+    with page.context.expect_page() as opened:
+        page.locator("#opened .detach").click()
+    window = opened.value
+    expect(window.locator(".side:visible .page")).to_have_text("Page 4 of 4")
+    expect(window.locator("#opened li")).to_have_count(1)
+    assert window.evaluate("window.opener") is None
+    expect(page.locator("#opened li")).to_have_count(0)  # moved, and the answer is there again
+    expect(page.locator(".a .c")).to_be_visible()
+
+
+def test_a_source_without_an_address_opens_beside(page: Page, services: Services) -> None:
+    services.text = "The mass is set in the code [s6]."
+    ask(page)
+    page.click(".a .c")
+    expect(page.locator("aside.side")).to_be_visible()
+    expect(page.locator(".a .c")).to_be_visible()
+    expect(page.locator("#opened li")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator("aside.side")).to_have_count(0)
+
+
 def test_tabs_keep_their_place(page: Page, services: Services) -> None:
     ask(page)
     page.click(".a .c")
     page.click(".side .forward")
-    expect(page.locator(".side .page")).to_have_text("Page 4")
+    expect(page.locator(".side .page")).to_have_text("Page 4 of 4")
+    page.click("#to-chat")
     ask(page, "slow")
     expect(page.locator("#go")).to_have_text("Stop")
     page.fill("#ask", "next")
     page.click("#to-papers")
     page.click("#nav .folders >> text=wiki")
     expect(page.locator(".side:visible")).to_have_count(0)
+    page.click("#opened a")
+    expect(page.locator(".side:visible .page")).to_have_text("Page 4 of 4")
     page.click("#to-chat")
-    expect(page.locator(".side:visible .page")).to_have_text("Page 4")
     expect(page.locator("#ask")).to_have_value("next")
     expect(page.locator("#go")).to_have_text("Stop")
     assert not services.left.is_set()  # the answer is still being written

@@ -71,8 +71,13 @@ at the top of the page, and after them a tab for each open paper.
 - A paper selected in Papers, Topics or Graph opens in a tab of its own, over the whole page, with the same
   views as the source panel (3.1). One that is open already is not opened twice. Each tab has a button to
   close it, and keeps its page while another is shown.
-- **A source in the chat** still opens beside the answer, to compare the two. A button in the panel
-  opens it in a tab, at the same page.
+- **A source in the chat** opens in such a tab at once (decided 2027-01-01; before, beside the answer), at the
+  cited page and with the passage highlighted. "Back", or closing the tab, leads to the answer again.
+  Citing the same paper again shows the new passage in its tab. Only a source from another server than
+  the core, such as source code, has no address and still opens beside the answer.
+- **A tab can be detached** (wished for 2027-01-01): a button on it moves the paper to a browser window of its own,
+  at the same page, for example to read it next to the answer. The window has its own list of open papers.
+  The highlighting is lost there, since the cited sentence is not put into an address. Not on a phone.
 - A paper has an address with its collection, id and page, so the back button, a bookmark and opening it in
   another tab of the browser work. Who may not read it sees only that there is no such paper.
 - Closing the shown one leads to its neighbour, or from the last one to the tab that was used before.
@@ -115,7 +120,8 @@ instances, which differ only in their configuration:
 
 ### 3.1 The source panel
 
-A panel beside the answer, or the full screen on a phone, showing title, section and page. The
+Title, section and page of a source, in a tab of its own over the whole page (3), or beside the
+answer for a source that has no address. The
 user switches between two views of the same page (decided 2026-12-24) and can page through:
 
 - **Text:** the stored Markdown of the page. The paragraph or table row that shares most numbers

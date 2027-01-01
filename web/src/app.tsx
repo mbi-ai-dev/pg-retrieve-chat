@@ -6,8 +6,8 @@ import type { Conversation, Session } from "./api";
 import { exact, isCommand, offered, type Command } from "./commands";
 import { Dialog, type Question } from "./dialog";
 import { Folders, Papers, useCollections } from "./papers";
-import { keep, keyOf, Paper, PaperTabs, restored, withPaper } from "./opened";
-import { paperPlace, papersHash, papersPlace, tabOf, topicsHash, topicsPlace, useHash } from "./place";
+import { keep, keyOf, Paper, PaperTabs, restored, withPaper, type Cited } from "./opened";
+import { paperHash, paperPlace, papersHash, papersPlace, tabOf, topicsHash, topicsPlace, useHash } from "./place";
 import { SourcePanel, type Shown } from "./source";
 import { Tokens } from "./tokens";
 import { TopicGraph, Topics, TopicTree, useTopics } from "./topics";
@@ -79,6 +79,7 @@ function Chat({ settings }: { settings: Session }) {
   const opened = useMemo(() => withPaper(kept, hash), [kept, hash]);
   const [names, setNames] = useState<Record<string, string>>({});
   const named = useCallback((key: string, name: string) => setNames((names) => ({ ...names, [key]: name })), []);
+  const [cited, setCited] = useState<Record<string, Cited>>({}); // the passages that answers led to
   const here = paperPlace(hash);
   const paper = here && keyOf(here);
   useEffect(() => { setKept(opened); keep(opened); }, [opened]);
@@ -87,6 +88,7 @@ function Chat({ settings }: { settings: Session }) {
     if (keyOf(paperPlace(hash)!) === paper) // not in the history, where "back" would open it again at once
       location.replace(opened[at + 1] ?? opened[at - 1] ?? places.current[last.current]);
     setKept(opened.filter((h) => h !== hash));
+    setCited(({ [keyOf(paperPlace(hash)!)]: _, ...others }) => others);
   };
 
   const [keys, setKeys] = useState(false); // the window for personal tokens
@@ -101,8 +103,13 @@ function Chat({ settings }: { settings: Session }) {
   now.current.text = text;
 
   const say = useCallback((said: string) => setToast({ text: said }), []);
-  const show = useCallback((source: Shown["source"], sentence: string) =>
-    setShown({ source, sentence, key: ++shows.current }), []);
+  const show = useCallback((source: Shown["source"], sentence: string) => {
+    const wanted = { source, sentence, key: ++shows.current };
+    if (source.server !== "core") return setShown(wanted); // it has no address for a tab
+    setShown(null);
+    setCited((cited) => ({ ...cited, [keyOf(source)]: wanted }));
+    location.hash = paperHash({ ...source, page: source.pages?.[0] ?? 1 });
+  }, []);
   const close = useCallback(() => setShown(null), []);
   const dialog = useCallback((text: string, ok: string, value?: string) =>
     new Promise<string | null>((done) => setQuestion({
@@ -455,7 +462,7 @@ function Chat({ settings }: { settings: Session }) {
         )}
         {opened.map((hash) => {
           const key = keyOf(paperPlace(hash)!);
-          return <Paper key={key} hash={hash} settings={settings} say={say} hidden={key !== paper} named={named} />;
+          return <Paper key={key} hash={hash} cited={cited[key]} settings={settings} say={say} hidden={key !== paper} named={named} />;
         })}
       </main>
       {shown && <SourcePanel key={`c${shown.key}`} shown={shown} settings={settings} close={close} say={say} hidden={tab !== "chat"} />}

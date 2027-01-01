@@ -1,8 +1,8 @@
 // Symbols on buttons. The button itself carries the words.
 
-export const TabSign = () => (
+export const WindowSign = () => (
   <svg className="sign" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M3 20V6h7l2 3h9v11zM12 18v-6M9 15h6" />
+    <path d="M10 5H4v15h15v-6M14 4h6v6M20 4l-9 9" />
   </svg>
 );
 
