@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pg_retrieve_chat.access import SignedOutError, SignIn, SignInError, TestMode
 from pg_retrieve_chat.colour import theme
 from pg_retrieve_chat.config import PICTURES, Config, TopicsConfig
-from pg_retrieve_chat.pictures import Pictures, shown_in
+from pg_retrieve_chat.pictures import POLICY, Pictures, shown_in
 from pg_retrieve_chat.reference import reference
 
 log = logging.getLogger("pg_retrieve_chat")
@@ -134,6 +134,8 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
         response = _refused(request) or await call_next(request)
         for name, value in security.items():
             response.headers[name] = value
+        if request.url.path.startswith("/chat/pictures/"):
+            response.headers["Content-Security-Policy"] = POLICY
         if request.url.path.startswith("/chat/tokens"):
             response.headers["Cache-Control"] = "no-store"
         return response

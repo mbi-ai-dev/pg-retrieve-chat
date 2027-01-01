@@ -15,6 +15,10 @@ from pathlib import Path
 log = logging.getLogger("pg_retrieve_chat")
 
 TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+TYPES |= {".svg": "image/svg+xml"}
+POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox"
+"""For a picture opened by itself: an SVG can hold scripts and addresses, and is not trusted."""
+
 LARGEST = 20_000_000
 SECONDS = 10.0
 

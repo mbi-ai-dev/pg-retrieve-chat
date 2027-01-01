@@ -162,7 +162,10 @@ without its steps up is the path in there. Then the source panel shows them in t
 click opens one in a new tab. Else, and where a file is missing, "[Figure: ...]" stands in the text.
 
 - The server gives a picture only if the page that the user may read, asked from the core with the
-  user's own rights, refers to it, and only PNG, JPEG or WebP below the folder, links followed.
+  user's own rights, refers to it, and only PNG, JPEG, WebP or SVG below the folder, links followed.
+- **SVG** (decided 2027-01-01) can hold scripts and addresses, and comes from the authors of the papers.
+  Inside the text a browser runs and loads nothing of it. For one opened by itself every figure is sent with
+  a policy of its own: no scripts, nothing from elsewhere, and a sandbox without the session.
 - The folder can be a network folder. It is read by threads of its own and with a time limit, so that the
   chat goes on when it hangs.
 

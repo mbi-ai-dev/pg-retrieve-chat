@@ -180,6 +180,8 @@ DRAWN = """Before.
 ![Odd](//evil.example.org/y.png)
 
 ![Out](../../figures/a/../../secret.png) ![Text](figures/a/notes.txt) ![Linked](figures/a/link.png)
+
+![Drawing](figures/a/plot.svg)
 """
 
 
