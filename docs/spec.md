@@ -374,7 +374,8 @@ results from connected accounts too, and tools stay read-only.
 
 **To decide**
 
-1. One application for the whole chain (4).
+1. Decided 2027-01-01: one application for the whole chain (4). To be looked at again if the agent or
+   the core serves applications run by others, or if a sign-in service requires separate audiences.
 2. Sessions in memory, one replica (4).
 3. Decided 2026-12-26: the page moves to React, TypeScript and Vite after the first deployment (8).
 4. Who may use an instance: each deployment decides, with a group at the sign-in service.
