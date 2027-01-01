@@ -25,6 +25,12 @@ jobs:
           version="$(uv version --short)"
           test "v${version}" = "${GITHUB_REF_NAME}" \
             || { echo "tag ${GITHUB_REF_NAME} != version ${version}"; exit 1; }
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+      - name: Build the page
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Build sdist and wheel
         run: uv build
       - name: Release notes

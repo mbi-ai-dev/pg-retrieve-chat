@@ -1,0 +1,24 @@
+{
+  "name": "pg-retrieve-chat-page",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "dompurify": "3.5.1",
+    "katex": "0.19.1",
+    "markdown-it": "14.3.3",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  }
+}

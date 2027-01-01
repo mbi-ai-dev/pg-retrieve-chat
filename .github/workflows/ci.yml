@@ -26,6 +26,14 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Page
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Install
         run: uv sync --locked
       - name: Ruff lint

@@ -6,6 +6,10 @@ dist/
 build/
 *.egg-info/
 
+# The built page (web/) and its packages
+src/pg_retrieve_chat/static/
+node_modules/
+
 # Tool caches
 .mypy_cache/
 .ruff_cache/

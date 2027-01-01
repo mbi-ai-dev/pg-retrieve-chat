@@ -82,6 +82,8 @@ def problem(status: int, message: str, code: str | None = None) -> JSONResponse:
 
 def create_app(config: Config, access: TestMode | str) -> FastAPI:
     """Build the application. `access` is the test mode, or the client secret for sign-in."""
+    if not (STATIC / "index.html").is_file():
+        raise RuntimeError("the page is not built: run `npm ci && npm run build` in web/")
     security = {
         "Content-Security-Policy": policy(config),
         "Referrer-Policy": "no-referrer",

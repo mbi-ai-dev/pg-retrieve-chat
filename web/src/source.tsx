@@ -1,0 +1,231 @@
+// The source panel (docs/spec.md 3.1): a page as text or as PDF, or the ways to get it.
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Title } from "./answer";
+import * as api from "./api";
+import type { Session, Source } from "./api";
+import { render } from "./render";
+
+const VIEW = "pg-retrieve-chat.view";
+
+/** A source to show; `sentence` is the text it was cited for. A new object opens it anew. */
+export interface Shown { source: Source; sentence: string }
+
+type Content =
+  | { kind: "loading" }
+  | { kind: "text"; box: HTMLElement; first: number }
+  | { kind: "pdf"; canvas: HTMLCanvasElement }
+  | { kind: "elsewhere"; why: string };
+
+const pdfUrl = (s: Source, sites: string[]) =>
+  s.url && sites.some((site) => s.url?.startsWith(site)) ? s.url : null;
+const webUrl = (s: Source) => (s.url && /^https?:\/\//.test(s.url) ? s.url : null);
+const version = (s: Source) => {
+  const found = s.version && /\/pdf\/.*v(\d+)$/.exec(s.url ?? "");
+  return found ? `version ${found[1]}` : "";
+};
+
+function savedView(): "text" | "pdf" {
+  try { return localStorage.getItem(VIEW) === "pdf" ? "pdf" : "text"; } catch { return "text"; }
+}
+
+/** Shows one source. Give it a new `key` for each `shown`, so that it starts at the cited page. */
+export function SourcePanel({ shown, settings, close }: { shown: Shown; settings: Session; close: () => void }) {
+  const { source, sentence } = shown;
+  const [first, last] = source.pages ?? [null, null];
+  const [page, setPage] = useState(first);
+  const [total, setTotal] = useState<number | null>(null);
+  const [view, setView] = useState(savedView);
+  const [content, setContent] = useState<Content>({ kind: "loading" });
+  const box = useRef<HTMLDivElement>(null);
+
+  const pdf = pdfUrl(source, settings.pdf_sites);
+  const asPdf = view === "pdf" && pdf !== null && page !== null;
+
+  useEffect(() => {
+    let current = true; // answers that arrive after the user moved on are dropped
+    const put = (next: Content) => { if (current) setContent(next); };
+    const load = async () => {
+      if (page === null) return put({ kind: "elsewhere", why: "The page in the document is not known." });
+      put({ kind: "loading" });
+      try {
+        if (asPdf) {
+          const doc = await openPdf(pdf);
+          if (!current) return;
+          setTotal(doc.numPages);
+          put({ kind: "pdf", canvas: await pdfPage(doc, page, box.current?.clientWidth ?? 0) });
+        } else {
+          const found = await api.page(source.collection, source.doc_id, page);
+          put(found.text === null
+            ? { kind: "elsewhere", why: "The full text cannot be shown here." }
+            : { kind: "text", box: render(clean(found.text, found.lines[0])), first: found.lines[0] });
+        }
+      } catch (error) {
+        if (!current) return;
+        if (error instanceof api.CallError && error.code === "no_page" && last !== null && page > last) {
+          setTotal(page - 1);
+          setPage(page - 1);
+          return;
+        }
+        const why = error instanceof Error ? error.message : "The page cannot be shown.";
+        put({ kind: "elsewhere", why: asPdf ? "The PDF cannot be shown here." : why });
+      }
+    };
+    void load();
+    return () => { current = false; };
+  }, [source, page, asPdf, pdf, last]);
+
+  useLayoutEffect(() => {
+    const at = box.current;
+    if (!at || (content.kind !== "text" && content.kind !== "pdf")) return;
+    const node = content.kind === "text" ? content.box : content.canvas;
+    at.append(node);
+    at.scrollTop = 0;
+    if (content.kind === "text") light(content.box, source, sentence, content.first);
+    return () => node.remove();
+  }, [content, source, sentence]);
+
+  const choose = (name: "text" | "pdf") => {
+    setView(name);
+    try { localStorage.setItem(VIEW, name); } catch { /* not allowed */ }
+  };
+  const cited = page !== null && first !== null && last !== null && page >= first && page <= last;
+  const where = [cited ? source.heading_path?.at(-1) : "", version(source)].filter(Boolean).join(", ");
+  const url = webUrl(source);
+
+  return (
+    <aside id="side" aria-label="Source">
+      <div className="top">
+        <div>
+          <Title as="h2" text={source.title || source.doc_id} />
+          <button type="button" id="close" aria-label="Close source" onClick={close}>✕</button>
+        </div>
+        <p id="doc-place">{where}</p>
+      </div>
+      <div className="bar">
+        <div className="tabs" role="tablist">
+          <button type="button" role="tab" id="tab-text" aria-controls="doc" aria-selected={!asPdf}
+            onClick={() => choose("text")}>Text</button>
+          <button type="button" role="tab" id="tab-pdf" aria-controls="doc" aria-selected={asPdf}
+            disabled={!pdf || page === null} onClick={() => choose("pdf")}>PDF</button>
+        </div>
+        {url && (
+          <a id="original" target="_blank" rel="noopener noreferrer"
+            href={pdf && page ? `${url}#page=${page}` : url}>Open original ↗</a>
+        )}
+        <div className="pager">
+          <button type="button" id="back" aria-label="Previous page" disabled={page === null || page <= 1}
+            onClick={() => page !== null && setPage(page - 1)}>‹</button>
+          <span id="page">{page === null ? "Page unknown" : `PDF page ${page}${total ? ` of ${total}` : ""}`}</span>
+          <button type="button" id="forward" aria-label="Next page"
+            disabled={page === null || (total !== null && page >= total)}
+            onClick={() => page !== null && setPage(page + 1)}>›</button>
+        </div>
+      </div>
+      <div id="doc" tabIndex={0} ref={box} className={asPdf && content.kind !== "elsewhere" ? "pdf" : ""}>
+        {content.kind === "loading" && <p>Loading …</p>}
+        {content.kind === "elsewhere" && (
+          <Elsewhere why={content.why} source={source} page={page} settings={settings} />
+        )}
+      </div>
+    </aside>
+  );
+}
+
+// text ----------------------------------------------------------------------------------
+
+/** Blank out what is not text, without moving any line. */
+function clean(text: string, first: number): string {
+  const lines = text.split("\n");
+  if (first === 1 && lines[0] === "---") lines.fill("", 0, lines.indexOf("---", 1) + 1);
+  return lines.map((l) => (/^\s*<!--.*-->\s*$/.test(l) ? "" : l)).join("\n");
+}
+
+const words = (text: string) => new Set(text.toLowerCase().match(/\p{L}{4,}/gu) || []);
+const numbers = (text: string) => new Set(text.match(/\d+(?:[.,]\d+)+|\d{2,}/g) || []);
+const common = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x)).length;
+
+/** Mark the paragraph or table row that most likely holds what was cited, if one stands out. */
+function light(box: HTMLElement, source: Source, sentence: string, from: number) {
+  if (!sentence || !source.lines) return;
+  const [start, end] = source.lines;
+  const w = words(sentence), n = numbers(sentence);
+  const score = (e: Element) => {
+    const text = e.textContent ?? "";
+    return 3 * common(n, numbers(text)) + common(w, words(text)) / Math.sqrt(1 + words(text).size / 40);
+  };
+  let best: Element | null = null, most = 2.5;
+  for (const block of box.querySelectorAll<HTMLElement>("[data-lines]")) {
+    const [a = 0, b = 0] = (block.dataset.lines ?? "").split("-").map(Number);
+    if (from + b - 1 < start || from + a > end || /^H\d$/.test(block.tagName)) continue;
+    for (const part of block.tagName === "TABLE" ? block.querySelectorAll("tbody tr") : [block]) {
+      const s = score(part);
+      if (s > most) [best, most] = [part, s];
+    }
+  }
+  if (!best) return;
+  best.classList.add("lit");
+  best.scrollIntoView({ block: "center" });
+}
+
+// PDF -----------------------------------------------------------------------------------
+
+let opened: { url: string; doc: PDFDocumentProxy } | null = null; // turning pages keeps the file
+
+async function openPdf(url: string): Promise<PDFDocumentProxy> {
+  const lib = await import("pdfjs-dist");
+  lib.GlobalWorkerOptions.workerSrc = workerUrl;
+  if (opened?.url === url) return opened.doc;
+  void opened?.doc.loadingTask.destroy();
+  opened = null;
+  // Scanned pages and bitmap fonts need the image decoders. The content security policy
+  // allows no WebAssembly, so PDF.js gets its JavaScript versions of them.
+  const decoders = { useWasm: false, wasmUrl: `${import.meta.env.BASE_URL}wasm/` };
+  const doc = await lib.getDocument({ url, enableXfa: false, ...decoders }).promise;
+  opened = { url, doc };
+  return doc;
+}
+
+async function pdfPage(doc: PDFDocumentProxy, number: number, room: number): Promise<HTMLCanvasElement> {
+  const page = await doc.getPage(number);
+  const width = Math.max(room - 32, 280);
+  const scale = width / page.getViewport({ scale: 1 }).width;
+  const dense = Math.min(window.devicePixelRatio || 1, 2);
+  const viewport = page.getViewport({ scale: scale * dense });
+  const canvas = document.createElement("canvas");
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  canvas.style.width = `${width}px`;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", `Page ${number} of the PDF`);
+  await page.render({ canvas, viewport }).promise;
+  return canvas;
+}
+
+// ways to get it ------------------------------------------------------------------------
+
+function Elsewhere({ why, source, page, settings }: {
+  why: string; source: Source; page: number | null; settings: Session;
+}) {
+  const url = webUrl(source);
+  const section = source.heading_path?.at(-1);
+  const look = page ? ` Look for page ${page}${section ? `, section “${section}”` : ""}.` : "";
+  const library = settings.open_rights.includes(source.rights ?? "") ? [] : settings.library_access;
+  return (
+    <div className="no">
+      <strong>{why}</strong>
+      {url && <>
+        <p>You may have access at the source.{look}</p>
+        <Way href={url} label="Open at the source ↗" hint="Uses the access of your own institute" />
+        {library.map(({ label, template, hint }) => (
+          <Way key={label} href={template.replace("{url}", () => url)} label={`${label} ↗`} hint={hint} />
+        ))}
+      </>}
+    </div>
+  );
+}
+
+const Way = ({ href, label, hint }: { href: string; label: string; hint?: string | undefined }) => (
+  <a href={href} target="_blank" rel="noopener noreferrer"><b>{label}</b>{hint && <span>{hint}</span>}</a>
+);

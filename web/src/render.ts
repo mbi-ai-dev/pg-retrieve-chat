@@ -1,16 +1,18 @@
 // Markdown with formulas as page elements (docs/spec.md 6). The text is not trusted.
-import DOMPurify from "../vendor/purify.es.mjs";
-import katex from "../vendor/katex.mjs";
+import DOMPurify from "dompurify";
+import katex from "katex";
+import "katex/dist/katex.min.css";
+import MarkdownIt from "markdown-it";
 
-const md = window.markdownit({ html: false, linkify: false, typographer: false });
+const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
 
 // formulas: $..$, $$..$$, \(..\), \[..\] ------------------------------------------------
 
-const FORMS = [
+const FORMS: [open: string, close: string, block: boolean][] = [
   ["$$", "$$", true], ["\\[", "\\]", true], ["\\(", "\\)", false], ["$", "$", false],
 ];
 
-function formula(source, at) {
+function formula(source: string, at: number) {
   for (const [open, close, block] of FORMS) {
     if (!source.startsWith(open, at)) continue;
     const from = at + open.length;
@@ -39,11 +41,11 @@ md.inline.ruler.before("escape", "formula", (state, silent) => {
 });
 
 md.block.ruler.before("fence", "formula", (state, start, end, silent) => {
-  const at = state.bMarks[start] + state.tShift[start];
+  const at = state.bMarks[start]! + state.tShift[start]!;
   const found = formula(state.src, at);
   if (!found?.block) return false;
   let last = start;
-  while (last < end && state.eMarks[last] < found.end) last++;
+  while (last < end && state.eMarks[last]! < found.end) last++;
   if (last >= end || state.src.slice(found.end, state.eMarks[last]).trim()) return false;
   if (!silent) {
     const token = state.push("formula", "", 0);
@@ -57,14 +59,14 @@ md.block.ruler.before("fence", "formula", (state, start, end, silent) => {
 
 // Typeset only after cleaning, so that KaTeX's own elements need no exception there.
 md.renderer.rules.formula = (tokens, i) => {
-  const { content, block, attrs } = tokens[i];
-  const lines = attrs ? ` data-lines="${md.utils.escapeHtml(attrs[0][1])}"` : "";
+  const { content, block, attrs } = tokens[i]!;
+  const lines = attrs ? ` data-lines="${md.utils.escapeHtml(attrs[0]![1])}"` : "";
   return `<span class="${block ? "math-block" : "math"}"${lines}>${md.utils.escapeHtml(content)}</span>`;
 };
 
 // No picture is loaded from the text: its address could carry the conversation away.
 md.renderer.rules.image = (tokens, i) =>
-  `<span class="figure">[Figure: ${md.utils.escapeHtml(tokens[i].content || "without description")}]</span>`;
+  `<span class="figure">[Figure: ${md.utils.escapeHtml(tokens[i]!.content || "without description")}]</span>`;
 
 md.core.ruler.push("lines", (state) => {
   for (const token of state.tokens)
@@ -73,27 +75,29 @@ md.core.ruler.push("lines", (state) => {
 });
 
 /** A title on one line, with its formulas. */
-export const renderTitle = (text) => {
+export const renderTitle = (text: string | undefined): Node[] => {
   const box = typeset(md.renderInline(text || ""));
   for (const link of box.querySelectorAll("a, .addr")) link.replaceWith(...(link.matches("a") ? link.childNodes : []));
-  return box.childNodes;
+  return [...box.childNodes];
 };
 
 /** The text as elements in a new `div`. */
-export function render(text) {
+export function render(text: string): HTMLElement {
   const box = typeset(md.render(text));
   box.className = "md";
   return box;
 }
 
-function typeset(html) {
+function typeset(html: string): HTMLElement {
   const box = document.createElement("div");
-  box.append(DOMPurify.sanitize(html, {
+  const cleaned = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ["style", "img", "form", "input"], FORBID_ATTR: ["style", "id"],
-  }));
-  for (const span of box.querySelectorAll(".math, .math-block")) {
-    const tex = span.textContent.replace(/\uE000\d+\uE001/g, "");
-    const marks = span.textContent.match(/\uE000\d+\uE001/g);
+  });
+  if (cleaned) box.append(cleaned);
+  for (const span of box.querySelectorAll<HTMLElement>(".math, .math-block")) {
+    const source = span.textContent ?? "";
+    const tex = source.replace(/\uE000\d+\uE001/g, "");
+    const marks = source.match(/\uE000\d+\uE001/g);
     if (marks) span.after(marks.join(""));
     try {
       katex.render(tex, span, {
@@ -103,15 +107,15 @@ function typeset(html) {
       span.textContent = tex;
     }
   }
-  for (const link of box.querySelectorAll("a[href]")) {
-    const href = link.getAttribute("href");
+  for (const link of box.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    const href = link.getAttribute("href") ?? "";
     if (!/^https?:\/\//i.test(href)) {
       link.replaceWith(...link.childNodes);
       continue;
     }
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    if (link.textContent.trim() !== href) {
+    if (link.textContent?.trim() !== href) {
       const address = document.createElement("span");
       address.className = "addr";
       address.textContent = ` (${new URL(href).host})`;
@@ -122,15 +126,18 @@ function typeset(html) {
 }
 
 /** Replace every marker of `mark(n)` by the element that `make(n)` gives, or nothing. */
-export function replaceMarks(box, make) {
+export function replaceMarks(box: HTMLElement, make: (n: number) => Node | null): void {
   const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-  const found = [];
-  while (walker.nextNode()) if (walker.currentNode.data.includes("\uE000")) found.push(walker.currentNode);
+  const found: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (node.data.includes("\uE000")) found.push(node);
+  }
   for (const node of found) {
     const pieces = node.data.split(/\uE000(\d+)\uE001/);
-    node.replaceWith(...pieces.map((p, i) => (i % 2 ? make(Number(p)) : p)).filter((p) => p));
+    node.replaceWith(...pieces.map((p, i) => (i % 2 ? make(Number(p)) : p)).filter((p): p is string | Node => p !== null && p !== ""));
   }
 }
 
-export const mark = (n) => `\uE000${n}\uE001`;
-export const unmarked = (text) => text.replace(/[\uE000\uE001]/g, "");
+export const mark = (n: number) => `\uE000${n}\uE001`;
+export const unmarked = (text: string) => text.replace(/[\uE000\uE001]/g, "");

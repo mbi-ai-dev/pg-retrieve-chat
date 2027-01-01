@@ -4,10 +4,21 @@
 #   podman run --rm -p 8080:8080 -e PG_RETRIEVE_CHAT_CLIENT_SECRET -v ./config:/config:ro \
 #       -e PG_RETRIEVE_CHAT_CONFIG=/config/chat.yaml pg-retrieve-chat
 #
-# Two stages, as in core and agent: uv installs the locked dependencies and the package into
-# /app/.venv; the runtime stage holds only that environment. Nothing site-specific.
+# Three stages: Node builds the page; uv installs the locked dependencies and the package with
+# the page into /app/.venv; the runtime stage holds only that environment, without Node. Nothing
+# site-specific.
 
 ARG PYTHON_VERSION=3.14
+ARG NODE_VERSION=24
+
+FROM docker.io/library/node:${NODE_VERSION}-slim AS page
+
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json web/.npmrc ./
+RUN npm ci --no-audit --no-fund
+COPY web ./
+RUN npm run build
+
 
 FROM docker.io/library/python:${PYTHON_VERSION}-slim AS build
 
@@ -23,6 +34,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-editable --no-install-project
 COPY LICENSE NOTICE ./
 COPY src ./src
+COPY --from=page /src/src/pg_retrieve_chat/static ./src/pg_retrieve_chat/static
 RUN uv sync --locked --no-dev --no-editable
 
 

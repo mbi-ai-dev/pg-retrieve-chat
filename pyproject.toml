@@ -3,7 +3,7 @@ name = "pg-retrieve-chat"
 version = "0.1.0rc3"
 description = "Chat page on top of pg-retrieve-agent"
 license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE", "src/pg_retrieve_chat/static/vendor/licenses/*"]
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

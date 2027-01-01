@@ -8,9 +8,9 @@ the open points). Look and handling: `mockup/index.html`.
 - **Nothing site-specific in code.** Names, addresses and libraries' proxies are configuration.
 - **Tokens never reach the browser,** a log or a trace.
 - **Text from documents and the model is untrusted** (spec 6). Loosening the content security
-  policy or the cleaning in `render.js` needs a decision.
+  policy or the cleaning in `render.ts` needs a decision.
 - **No logic about answers here;** it belongs to the agent.
-- **The page has no build step.** Libraries in `static/vendor` are unchanged copies of versions at
-  least two weeks old, checked against the registry's hashes and listed in its README.
+- **The page is built** from `web/` with Vite into `static/`, which is not in the repository. Its
+  packages have exact versions at least two weeks old, locked in `web/package-lock.json`.
 - Ask before adding a dependency. Conventional commit messages.
-- Checks: `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`.
+- Checks: `npm run build` in `web/` (also checks types), then `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`.

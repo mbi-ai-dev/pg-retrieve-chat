@@ -90,8 +90,11 @@ code=$(status "$url/")
 [[ $code == 401 ]] || fail "the page without the key: $code"
 jar=$CONFIG/cookies
 curl -fsSL -c "$jar" -b "$jar" "$url/?key=smoke" | grep -q '<script' || fail "the page"
-for file in js/main.js vendor/pdf.min.mjs vendor/pdf.worker.min.mjs \
-    vendor/wasm/jbig2_nowasm_fallback.js vendor/wasm/openjpeg_nowasm_fallback.js; do
+script=$(curl -fsS -b "$jar" "$url/" | grep -o 'assets/index-[^"]*\.js') || fail "no script in the page"
+worker=$(curl -fsS -b "$jar" "$url/static/$script" | grep -o 'assets/pdf\.worker[^"`]*\.mjs' | head -1)
+[[ -n $worker ]] || fail "no PDF worker in the script"
+for file in "$script" "$worker" \
+    wasm/jbig2_nowasm_fallback.js wasm/openjpeg_nowasm_fallback.js; do
     type=$(curl -fsS -b "$jar" -o /dev/null -w '%{content_type}' "$url/static/$file") ||
         fail "$file"
     [[ $type == text/javascript* ]] || fail "$file is served as $type" # else browsers refuse it
