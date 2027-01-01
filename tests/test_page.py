@@ -75,12 +75,12 @@ def test_a_question_an_answer_and_its_source(page: Page) -> None:
     expect(page.locator(".src .katex")).to_have_count(1)  # the formula in the title
     page.click(".a .c")
     expect(page.locator(".side .doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
-    expect(page.locator(".side .page")).to_have_text("PDF page 3")
+    expect(page.locator(".side .page")).to_have_text("Page 3")
     expect(page.locator(".side .tab-pdf")).to_be_disabled()  # the link is not a PDF we may load
     page.click(".side .forward")
     expect(page.locator(".side .doc")).to_contain_text("This is page 4.")
     page.click(".side .forward")  # there is no page 5
-    expect(page.locator(".side .page")).to_have_text("PDF page 4 of 4")
+    expect(page.locator(".side .page")).to_have_text("Page 4 of 4")
     expect(page.locator(".side .forward")).to_be_disabled()
 
 
@@ -121,7 +121,7 @@ def test_sources_without_a_page(page: Page, services: Services) -> None:
     expect(page.locator(".side .page")).to_have_text("Whole text")
     expect(page.locator(".side .doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
     page.click(".src button >> nth=1")  # one with pages
-    expect(page.locator(".side .page")).to_have_text("PDF page 1 of 4")
+    expect(page.locator(".side .page")).to_have_text("Page 1 of 4")
     expect(page.locator(".side .doc-place")).to_contain_text("The cited page is not known")
     expect(page.locator(".side .doc")).to_contain_text("This is page 1.")
     expect(page.locator(".side .tab-pdf")).to_be_enabled()  # the citation had no address
@@ -260,7 +260,7 @@ def test_opening_papers(page: Page) -> None:
     page.click(".docs button >> nth=1")
     panel = page.locator(".side:visible")
     expect(panel.locator("h2")).to_have_text("The record of d2")
-    expect(panel.locator(".page")).to_have_text("PDF page 1 of 4")
+    expect(panel.locator(".page")).to_have_text("Page 1 of 4")
     expect(panel.locator(".doc")).to_contain_text("This is page 1.")
     expect(panel.locator(".lit")).to_have_count(0)
     expect(panel.locator(".tab-pdf")).to_be_enabled()
@@ -278,7 +278,7 @@ def test_tabs_keep_their_place(page: Page, services: Services) -> None:
     ask(page)
     page.click(".a .c")
     page.click(".side .forward")
-    expect(page.locator(".side .page")).to_have_text("PDF page 4")
+    expect(page.locator(".side .page")).to_have_text("Page 4")
     ask(page, "slow")
     expect(page.locator("#go")).to_have_text("Stop")
     page.fill("#ask", "next")
@@ -286,7 +286,7 @@ def test_tabs_keep_their_place(page: Page, services: Services) -> None:
     page.click("#nav .folders >> text=wiki")
     expect(page.locator(".side:visible")).to_have_count(0)
     page.click("#to-chat")
-    expect(page.locator(".side:visible .page")).to_have_text("PDF page 4")
+    expect(page.locator(".side:visible .page")).to_have_text("Page 4")
     expect(page.locator("#ask")).to_have_value("next")
     expect(page.locator("#go")).to_have_text("Stop")
     assert not services.left.is_set()  # the answer is still being written
