@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from conftest import KEY, Services, configuration, serve
+from conftest import KEY, SCAN, Services, configuration, serve
 from playwright.sync_api import Browser, Page, expect
 
 from pg_retrieve_chat.access import TestMode
@@ -200,13 +200,12 @@ def test_name_and_logo_of_an_instance(browser: Browser, services: Services, tmp_
         page.close()
 
 
-def test_a_pdf_shows_its_pictures(browser: Browser, chat: str) -> None:
+def test_a_pdf_shows_its_pictures(browser: Browser, chat: str, services: Services) -> None:
     """Scans and bitmap fonts need decoders that PDF.js loads separately."""
-    address = "https://papers.example.org/pdf/scan"
     page = browser.new_page()
     page.set_default_timeout(10_000)
     page.route(
-        address,
+        SCAN,
         lambda route: route.fulfill(
             body=pdf_of_pictures(),
             content_type="application/pdf",
@@ -215,8 +214,9 @@ def test_a_pdf_shows_its_pictures(browser: Browser, chat: str) -> None:
     )
     page.goto(f"{chat}/?key={KEY}")
     expect(page.locator(".eg h2")).to_be_visible()
-    source = {"collection": "papers/widgets", "doc_id": "scan", "pages": [1, 1], "url": address}
-    page.evaluate("async (s) => (await import('/static/js/source.js')).open(s, '')", source)
+    services.text = "It was scanned [s3]."
+    ask(page)
+    page.click(".a .c")
     page.click("#tab-pdf")
     expect(page.locator("#doc canvas")).to_be_visible()
     dark = page.locator("#doc canvas").evaluate(

@@ -25,6 +25,7 @@ from pg_retrieve_chat.app import create_app
 from pg_retrieve_chat.config import Config
 
 KEY = "start-key"
+SCAN = "https://papers.example.org/pdf/scan"
 
 
 @dataclass
@@ -98,7 +99,9 @@ def page_of(path: str, number: int) -> Any:
     return {"text": text, "lines": [10, 14], "query": {"pages": str(number)}}
 
 
-def note(text: str, handle: str, doc: str, **more: Any) -> dict[str, Any]:
+def note(
+    text: str, handle: str, doc: str, url: str = "https://doi.example.org/10.1/x", **more: Any
+) -> dict[str, Any]:
     start = text.index(f"[{handle}]")
     source = {
         "handle": handle, "server": "core", "collection": "papers/widgets", "doc_id": doc,
@@ -106,7 +109,7 @@ def note(text: str, handle: str, doc: str, **more: Any) -> dict[str, Any]:
     }  # fmt: skip
     return {
         "type": "url_citation", "start_index": start, "end_index": start + len(handle) + 2,
-        "title": "The $\\alpha$ widget", "url": "https://doi.example.org/10.1/x",
+        "title": "The $\\alpha$ widget", "url": url,
         "pg_retrieve": {**source, **more},
     }  # fmt: skip
 
@@ -130,6 +133,7 @@ def answer(text: str, *, broken: bool = False) -> Iterator[dict[str, Any]]:
         return
     notes = [note(text, "s1", "alpha")] if "[s1]" in text else []
     notes += [note(text, "s2", "closed")] if "[s2]" in text else []
+    notes += [note(text, "s3", "scan", SCAN, pages=[1, 1])] if "[s3]" in text else []
     done = {**message, "content": [{**part, "text": text, "annotations": notes}]}
     body = {"status": "completed", "output": [call, done]}
     yield {"type": "response.completed", "response": body}

@@ -1,8 +1,11 @@
-# Only pyproject.toml, uv.lock, LICENSE, NOTICE and src/ enter the build (Containerfile).
+# Only pyproject.toml, uv.lock, LICENSE, NOTICE, src/ and web/ enter the build (Containerfile).
 *
 !pyproject.toml
 !uv.lock
 !LICENSE
 !NOTICE
 !src/
+src/pg_retrieve_chat/static
+!web/
+web/node_modules
 **/__pycache__

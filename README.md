@@ -34,6 +34,8 @@ export PG_RETRIEVE_CHAT_CONFIG=chat.yaml PG_RETRIEVE_TOKEN=...   # a token that 
 uv run pg-retrieve-chat serve                                    # prints the address to open
 ```
 
+From a checkout, build the page first (Development).
+
 ## Sign-in
 
 With OIDC everybody acts with their own account. Register `<public_url>/auth/callback` as return
@@ -63,8 +65,14 @@ name it in `PG_RETRIEVE_CHAT_CONFIG`, and probe `/health` and `/ready`. Releases
 ## Development
 
 `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`. The tests of
-the page need a browser: `uv run playwright install chromium-headless-shell`. The page has no
-build step; its libraries are in `src/pg_retrieve_chat/static/vendor`.
+the page need a browser: `uv run playwright install chromium-headless-shell`.
+
+The page is written in React and TypeScript in `web/`. Build it with Node 22.13 or later, before the
+first start and after each change; it goes to `src/pg_retrieve_chat/static`, which git ignores:
+
+```sh
+cd web && npm ci && npm run build
+```
 
 ### Releases
 
