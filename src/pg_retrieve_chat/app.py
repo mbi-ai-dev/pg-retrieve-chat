@@ -34,7 +34,7 @@ from pg_retrieve_chat.colour import theme
 from pg_retrieve_chat.config import PICTURES, Config, TopicsConfig
 from pg_retrieve_chat.pictures import POLICY, Pictures, shown_in
 from pg_retrieve_chat.reference import reference
-from pg_retrieve_chat.tracker import ACCESS, Tracker, line, quoted
+from pg_retrieve_chat.tracker import ACCESS, KINDS, Tracker, line
 
 log = logging.getLogger("pg_retrieve_chat")
 
@@ -129,7 +129,8 @@ def create_app(config: Config, access: TestMode | str, tracker_token: str = "") 
         ):
             app.state.agent, app.state.core = agent, core
             if config.tracker:
-                app.state.tracker = Tracker(config.tracker, tracker_token, issues)
+                kind = KINDS[config.tracker.kind]
+                app.state.tracker = kind(config.tracker, tracker_token, issues)
             if config.sign_in and isinstance(access, str):
                 public = config.server.public_url or ""
                 app.state.sign_in = SignIn(config.sign_in, public, access, issuer)
@@ -316,8 +317,10 @@ def create_app(config: Config, access: TestMode | str, tracker_token: str = "") 
                 .raise_for_status()
                 .json()
             )
-            text = access_text(me, body, config.server.public_url or "", wanted.instructions)
-            since = await request.app.state.tracker.create_once(ACCESS, access_title(me), text)
+            tracker: Tracker = request.app.state.tracker
+            given = tracker.quoted(access_given(me, body))
+            text = access_text(given, config.server.public_url or "", wanted.instructions)
+            since = await tracker.create_once(ACCESS, access_title(me), text)
             return JSONResponse({"since": since}, 201)
 
     @app.get("/chat/conversations")
@@ -575,9 +578,9 @@ def access_title(me: dict[str, Any]) -> str:
     return f"Access request: {line(me['subject'])}"[:255]
 
 
-def access_text(me: dict[str, Any], body: AccessRequest, site: str, instructions: str) -> str:
-    """The issue for those who decide. What comes from the user is quoted."""
-    given = [
+def access_given(me: dict[str, Any], body: AccessRequest) -> str:
+    """Who asks, and what they typed."""
+    lines = [
         f"Name:      {line(me['display_name']) or '-'}",
         f"Email:     {line(me['email']) or '-'}",
         f"Account:   {line(me['subject'])}",
@@ -585,11 +588,16 @@ def access_text(me: dict[str, Any], body: AccessRequest, site: str, instructions
         "",
         body.reason.strip(),
     ]
+    return "\n".join(lines)
+
+
+def access_text(given: str, site: str, instructions: str) -> str:
+    """The issue for those who decide; `given` is quoted already."""
     return "\n\n".join(
         part
         for part in (
             f"Somebody who signed in at {site} asks for access.",
-            quoted("\n".join(given)),
+            given,
             "Name, email and account come from the sign-in. The rest was typed by the user.",
             instructions.strip(),
             "Close this issue when it is decided. Only then can the same person ask again.",

@@ -302,7 +302,7 @@ It needs nothing new from core or agent.
 ### 3.4 Users without access
 
 Wish of the user (2027-01-01): somebody unknown who signs in can ask for access. Decided 2027-01-02:
-the request becomes an issue in a GitLab project of the operator, and a person decides.
+the request becomes an issue in a project of the operator, and a person decides.
 
 - **When:** the user is signed in, no collection is readable, and `access_requests` is configured. Then a
   window takes the place of the whole page. Without the configuration the chat only says that there is
@@ -320,10 +320,16 @@ the request becomes an issue in a GitLab project of the operator, and a person d
   and refuses it when nothing is readable, so that the model does not explain an empty service.
 - **The sign-in service must let unknown users in** for this: a role that it requires turns them away
   before they see the window (4).
+- **The tracker is exchangeable** (wished for 2027-01-02). `tracker.kind` is `gitlab` or `github`. A further one,
+  such as Jira, is one class in `tracker.py` that finds an open issue by its title, makes one, and quotes text
+  in its own markup; it is added when a deployment needs it.
+- **Personal data decides which one fits.** An issue holds name and email address, so the tracker has to be one
+  where the operator may keep them. GitLab issues are made confidential. GitHub has no such setting: the
+  repository has to be private, and everybody with access to it can read them.
 - **The project should hold issues only.** GitLab has no token that can only make issues, so a token for
   a project with code or configuration could do more. The token is a secret of the chat server.
 - **Text of users is quoted** as a block of code in the issue. Otherwise GitLab would carry out lines such as
-  `/close`, and notify whoever is named with `@`.
+  `/close`, and both would notify whoever is named with `@`.
 - If the tracker does not answer, the window says so, and nothing is kept for later.
 - Not in test mode, where everybody has the same identity.
 
@@ -519,7 +525,7 @@ results from connected accounts too, and tools stay read-only.
 
 - One YAML file: address of the agent; `title`, `subtitle`, `logo`, `icon`, `color` (3), `question`, `intro`,
   `examples` and `notice`;
-  `pdf_sites`, `library_access`; `documents.filters` and `documents.links` (3.3), `documents.pictures` (3.1); `topics.file` and `topics.field` (3.2); the sign-in service, client id and scopes; session times; `tracker.url` and `tracker.project`, and `access_requests` with `intro`, `notice` and `instructions` (3.4). Secrets come from the
+  `pdf_sites`, `library_access`; `documents.filters` and `documents.links` (3.3), `documents.pictures` (3.1); `topics.file` and `topics.field` (3.2); the sign-in service, client id and scopes; session times; `tracker.kind`, `tracker.url` and `tracker.project`, and `access_requests` with `intro`, `notice` and `instructions` (3.4). Secrets come from the
   environment: the client secret or the test token, and the token of the tracker. The server refuses unknown keys.
 - One container of its own, one replica, no database, published like the agent's image. It runs
   under any user id with a read-only file system, and holds the page and its libraries.

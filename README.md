@@ -62,18 +62,24 @@ service, who may read what in pg-retrieve.
 
 ### Requests for access
 
-Somebody who may sign in but not read anything can ask for access. The request becomes a confidential
-issue in a GitLab project:
+Somebody who may sign in but not read anything can ask for access. The request becomes an issue
+in a project at GitLab (there confidential) or GitHub:
 
 ```yaml
-tracker: {url: "https://gitlab.example.org", project: "group/chat-requests"}
+tracker: {kind: gitlab, url: "https://gitlab.example.org", project: "group/chat-requests"}
 access_requests:
   notice: "The request is kept in the operator's issue tracker. Three administrators can read it."
   instructions: "Add the person to the group chat-users."   # for those who decide
 ```
 
-Use a project that holds nothing but issues. Make a project access token for it that may create issues (scope
-`api`), and put it in `PG_RETRIEVE_CHAT_TRACKER_TOKEN`. Granting access remains a step by hand.
+Use a private project that holds nothing but issues, since they contain names and email addresses. Its token
+goes into `PG_RETRIEVE_CHAT_TRACKER_TOKEN`:
+
+- **GitLab:** a project access token with the scope `api`.
+- **GitHub:** `kind: github` and `url: "https://api.github.com"`; a fine-grained token for this one repository
+  with read and write access to issues.
+
+Granting access remains a step by hand.
 
 ## Container
 

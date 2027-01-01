@@ -10,7 +10,7 @@ import re
 from collections.abc import Mapping
 from functools import cached_property
 from pathlib import Path
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
 
 import yaml
@@ -177,11 +177,13 @@ class TopicsConfig(Section):
 
 
 class TrackerConfig(Section):
-    """A GitLab project for the requests of users. Its token comes from the environment."""
+    """Where the requests of users become issues. The token comes from the environment."""
 
+    kind: Literal["gitlab", "github"]
     url: Address
+    """The server; for github.com its API, https://api.github.com."""
     project: str = Field(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
-    """The path, such as `group/name`, or the number."""
+    """The path, such as `group/name`; for GitLab also the number."""
     timeout_seconds: float = Field(10, gt=0)
 
 

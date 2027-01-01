@@ -1,4 +1,4 @@
-"""Asking for access, against a stand-in for GitLab (docs/spec.md 3.4)."""
+"""Asking for access, against a stand-in for GitLab and GitHub (docs/spec.md 3.4)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ ASKED = {"institute": "Widget Lab", "reason": "For my thesis"}
 
 @dataclass
 class GitLab:
+    kind: str = "gitlab"
     url: str = ""
     issues: list[dict[str, Any]] = field(default_factory=list)
     down: bool = False
@@ -36,10 +37,19 @@ class GitLab:
 
         @app.api_route("/{path:path}", methods=["GET", "POST"])
         async def issues(request: Request, path: str) -> Any:
-            assert request.headers["private-token"] == "tracker-token"
-            assert request.scope["raw_path"] == b"/api/v4/projects/ops%2Frequests/issues"
             if self.down:
                 return JSONResponse({"message": "503"}, 503)
+            if self.kind == "github":
+                assert request.headers["authorization"] == "Bearer tracker-token"
+                assert path == "repos/ops/requests/issues"
+                if request.method == "GET":
+                    assert request.query_params["state"] == "open"
+                    return [i for i in self.issues if not i.get("closed")]
+                new = {**await request.json(), "created_at": "2027-01-02T10:00:00Z"}
+                self.issues.append(new)
+                return JSONResponse(new, 201)
+            assert request.headers["private-token"] == "tracker-token"
+            assert request.scope["raw_path"] == b"/api/v4/projects/ops%2Frequests/issues"
             if request.method == "GET":
                 assert request.query_params["state"] == "opened"
                 label = request.query_params["labels"]
@@ -52,8 +62,8 @@ class GitLab:
 
 
 @pytest.fixture
-def gitlab() -> Iterator[GitLab]:
-    fake = GitLab()
+def gitlab(request: pytest.FixtureRequest) -> Iterator[GitLab]:
+    fake = GitLab(kind="github" if request.function.__name__ == "test_github" else "gitlab")
     with serve(fake.app()) as url:
         fake.url = url
         yield fake
@@ -64,7 +74,7 @@ def settings(services: Services, issuer: Issuer, gitlab: GitLab, port: int) -> d
         **configuration(services.url).model_dump(),
         "server": {"port": port, "public_url": f"http://localhost:{port}"},
         "sign_in": {"issuer": issuer.url, "client_id": "chat"},
-        "tracker": {"url": gitlab.url, "project": "ops/requests"},
+        "tracker": {"kind": gitlab.kind, "url": gitlab.url, "project": "ops/requests"},
         "access_requests": {"notice": "Two people read it.", "instructions": "Group: widgets"},
     }
 
@@ -112,6 +122,18 @@ def test_one_open_request_per_person(kim: Browser, gitlab: GitLab) -> None:
     assert kim.call("GET", "/chat/session").json()["access"]["since"] is None
     kim.call("POST", "/chat/access-request", json=ASKED)
     assert len(gitlab.issues) == 2
+
+
+def test_github(kim: Browser, gitlab: GitLab, services: Services) -> None:
+    gitlab.issues.append({"title": "Something else", "created_at": "2026-01-01T00:00:00Z"})
+    for _ in range(2):
+        made = kim.call("POST", "/chat/access-request", json={"reason": "@all\n/close"})
+        assert (made.status_code, made.json()) == (201, {"since": "2027-01-02T10:00:00Z"})
+    (_, issue) = gitlab.issues
+    assert set(issue) == {"title", "body", "labels", "created_at"}
+    assert issue["labels"] == ["access-request"]
+    assert "@all\n/close\n```" in issue["body"]
+    assert kim.call("GET", "/chat/session").json()["access"]["since"] == "2027-01-02T10:00:00Z"
 
 
 def test_clicks_at_the_same_time_make_one_issue(
@@ -219,6 +241,8 @@ def test_configuration(
     for missing in ("tracker", "sign_in"):
         with pytest.raises(ValidationError, match="access_requests needs"):
             Config.model_validate({**good, missing: None})
+    with pytest.raises(ValidationError, match="gitlab"):
+        Config.model_validate({**good, "tracker": {**good["tracker"], "kind": "jira"}})
     monkeypatch.setattr(cli, "load_config", lambda: Config.model_validate(good))
     monkeypatch.setenv(cli.SECRET_VAR, "x")
     monkeypatch.delenv("PG_RETRIEVE_TOKEN", raising=False)
