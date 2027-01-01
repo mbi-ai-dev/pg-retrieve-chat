@@ -60,6 +60,27 @@ The client secret comes from `PG_RETRIEVE_CHAT_CLIENT_SECRET`; `PG_RETRIEVE_TOKE
 Sessions are kept in memory: run one replica only. Who may sign in is decided at the sign-in
 service, who may read what in pg-retrieve.
 
+### Requests for access
+
+Somebody who may sign in but not read anything can ask for access. The request becomes an issue
+in a project at GitLab (there confidential) or GitHub:
+
+```yaml
+tracker: {kind: gitlab, url: "https://gitlab.example.org", project: "group/chat-requests"}
+access_requests:
+  notice: "The request is kept in the operator's issue tracker. Three administrators can read it."
+  instructions: "Add the person to the group chat-users."   # for those who decide
+```
+
+Use a private project that holds nothing but issues, since they contain names and email addresses. Its token
+goes into `PG_RETRIEVE_CHAT_TRACKER_TOKEN`:
+
+- **GitLab:** a project access token with the scope `api`.
+- **GitHub:** `kind: github` and `url: "https://api.github.com"`; a fine-grained token for this one repository
+  with read and write access to issues.
+
+Granting access remains a step by hand.
+
 ## Container
 
 ```sh

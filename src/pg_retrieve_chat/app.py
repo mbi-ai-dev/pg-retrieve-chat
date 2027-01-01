@@ -34,6 +34,7 @@ from pg_retrieve_chat.colour import theme
 from pg_retrieve_chat.config import PICTURES, Config, TopicsConfig
 from pg_retrieve_chat.pictures import POLICY, Pictures, shown_in
 from pg_retrieve_chat.reference import reference
+from pg_retrieve_chat.tracker import ACCESS, KINDS, Tracker, line
 
 log = logging.getLogger("pg_retrieve_chat")
 
@@ -53,6 +54,12 @@ class Ask(BaseModel):
     model: str = Field(max_length=200)
     input: str = Field(min_length=1, max_length=100_000)
     conversation: str | None = Field(None, pattern=ID)
+
+
+class AccessRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    institute: str = Field("", max_length=200)
+    reason: str = Field(min_length=1, max_length=2000, pattern=r"\S")
 
 
 class NewToken(BaseModel):
@@ -90,7 +97,7 @@ def problem(status: int, message: str, code: str | None = None) -> JSONResponse:
     return JSONResponse({"error": {"message": message, "code": code}}, status)
 
 
-def create_app(config: Config, access: TestMode | str) -> FastAPI:
+def create_app(config: Config, access: TestMode | str, tracker_token: str = "") -> FastAPI:
     """Build the application. `access` is the test mode, or the client secret for sign-in."""
     if not (STATIC / "index.html").is_file():
         raise RuntimeError("the page is not built: run `npm ci && npm run build` in web/")
@@ -116,8 +123,14 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
                 base_url=config.core.url, timeout=config.core.timeout_seconds
             ) as core,
             httpx2.AsyncClient(timeout=20) as issuer,
+            httpx2.AsyncClient(
+                timeout=config.tracker.timeout_seconds if config.tracker else 10
+            ) as issues,
         ):
             app.state.agent, app.state.core = agent, core
+            if config.tracker:
+                kind = KINDS[config.tracker.kind]
+                app.state.tracker = kind(config.tracker, tracker_token, issues)
             if config.sign_in and isinstance(access, str):
                 public = config.server.public_url or ""
                 app.state.sign_in = SignIn(config.sign_in, public, access, issuer)
@@ -251,11 +264,13 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
             if found.status_code != 200:
                 return relay(found)
         name = "" if test else request.app.state.sign_in.session(request.cookies.get(COOKIE)).name
+        can_read = bool(readable.json()["collections"])
         return JSONResponse(
             {
                 "test_mode": test is not None,
                 "name": name,
-                "can_read": bool(readable.json()["collections"]),
+                "can_read": can_read,
+                "access": None if can_read else await access_window(request, headers),
                 "agents": [m["id"] for m in answer.json()["data"]],
                 "page": config.page.model_dump(exclude={"logo", "icon"})
                 | {"logo": config.page.logo is not None},
@@ -267,6 +282,46 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
                 "pictures": pictures is not None,
             }
         )
+
+    async def access_window(request: Request, headers: dict[str, str]) -> dict[str, Any] | None:
+        """What a user without access sees, where requests are configured."""
+        if not config.access_requests:
+            return None
+        me = (await request.app.state.core.get("/v1/me", headers=headers)).raise_for_status().json()
+        try:
+            since = await request.app.state.tracker.open_since(ACCESS, access_title(me))
+        except httpx2.HTTPError:  # the window is of use without it
+            since = None
+        return {
+            "name": me["display_name"] or me["subject"],
+            "email": me["email"],
+            "intro": config.access_requests.intro,
+            "notice": config.access_requests.notice,
+            "since": since,
+        }
+
+    async def may_read(request: Request, headers: dict[str, str]) -> bool:
+        found = await request.app.state.core.get("/v1/collections", headers=headers)
+        return bool(found.raise_for_status().json()["collections"])
+
+    if config.access_requests:
+        wanted = config.access_requests
+
+        @app.post("/chat/access-request")
+        async def request_access(request: Request, body: AccessRequest) -> Response:
+            headers = await bearer(request)
+            if await may_read(request, headers):
+                return problem(409, "You have access already. Please load the page again.")
+            me = (
+                (await request.app.state.core.get("/v1/me", headers=headers))
+                .raise_for_status()
+                .json()
+            )
+            tracker: Tracker = request.app.state.tracker
+            given = tracker.quoted(access_given(me, body))
+            text = access_text(given, config.server.public_url or "", wanted.instructions)
+            since = await tracker.create_once(ACCESS, access_title(me), text)
+            return JSONResponse({"since": since}, 201)
 
     @app.get("/chat/conversations")
     async def conversations(
@@ -306,11 +361,14 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
     @app.post("/chat/responses")
     async def ask(request: Request, body: Ask) -> Response:
         agent: httpx2.AsyncClient = request.app.state.agent
+        headers = await bearer(request, config.turn_seconds)
+        if config.access_requests and not await may_read(request, headers):
+            return problem(403, "You do not have access yet.", "no_access")
         asked = agent.build_request(
             "POST",
             "/v1/responses",
             json={**body.model_dump(exclude_none=True), "stream": True, "store": True},
-            headers=await bearer(request, config.turn_seconds),
+            headers=headers,
             timeout=httpx2.Timeout(config.agent.timeout_seconds, read=STREAM_SILENCE_S),
         )
         answer = await agent.send(asked, stream=True)
@@ -512,6 +570,39 @@ def plain(status: int, title: str, text: str, again: str = "Try again") -> Respo
         f'<body class="plain"><main><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>'
         f'<p><a class="go" href="/auth/login">{html.escape(again)}</a></p></main></body></html>',
         status,
+    )
+
+
+def access_title(me: dict[str, Any]) -> str:
+    """One per person, so that the title finds the request again."""
+    return f"Access request: {line(me['subject'])}"[:255]
+
+
+def access_given(me: dict[str, Any], body: AccessRequest) -> str:
+    """Who asks, and what they typed."""
+    lines = [
+        f"Name:      {line(me['display_name']) or '-'}",
+        f"Email:     {line(me['email']) or '-'}",
+        f"Account:   {line(me['subject'])}",
+        f"Institute: {line(body.institute) or '-'}",
+        "",
+        body.reason.strip(),
+    ]
+    return "\n".join(lines)
+
+
+def access_text(given: str, site: str, instructions: str) -> str:
+    """The issue for those who decide; `given` is quoted already."""
+    return "\n\n".join(
+        part
+        for part in (
+            f"Somebody who signed in at {site} asks for access.",
+            given,
+            "Name, email and account come from the sign-in. The rest was typed by the user.",
+            instructions.strip(),
+            "Close this issue when it is decided. Only then can the same person ask again.",
+        )
+        if part
     )
 
 

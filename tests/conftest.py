@@ -37,6 +37,11 @@ class Services:
     text: str = "The mass is 12.4 kg [s1]."
     items: list[Any] = field(default_factory=list)
     chats: list[Any] = field(default_factory=list)
+    me: dict[str, Any] = field(
+        default_factory=lambda: {
+            "subject": "id:kim", "display_name": "Kim Example", "email": "kim@example.org",
+        }
+    )  # fmt: skip
     personal: list[Any] = field(
         default_factory=lambda: [
             personal(1, "Laptop", last_used_at="2026-12-31T10:00:00+00:00"),
@@ -71,6 +76,8 @@ class Services:
                 return {"data": [{"id": "widgets"}]}
             if path == "v1/collections":
                 return {"collections": self.collections}
+            if path == "v1/me":
+                return self.me
             if path.startswith("v1/me/tokens"):
                 return self.token_call(request.method, path, body)
             if path == "v1/documents:list":

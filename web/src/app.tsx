@@ -1,5 +1,6 @@
 // The page: list of conversations, questions and answers (docs/spec.md 3).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AccessWindow } from "./access";
 import { Answer, Turn } from "./answer";
 import * as api from "./api";
 import type { Conversation, Session } from "./api";
@@ -39,6 +40,7 @@ export function App() {
       else setFailed(error.message);
     });
   }, []);
+  if (settings?.access) return <AccessWindow access={settings.access} title={settings.page.title} />;
   if (settings) return <Chat settings={settings} />;
   return <div id="app" className="shut"><main><div id="talk"><div className="wrap" id="log">{failed}</div></div></main></div>;
 }

@@ -4,6 +4,8 @@ export interface Session {
   test_mode: boolean;
   name: string;
   can_read: boolean;
+  /** For a user who may read nothing, where access can be requested. */
+  access: Access | null;
   agents: string[];
   page: {
     title: string; subtitle: string; question: string; intro: string; notice: string;
@@ -18,6 +20,8 @@ export interface Session {
   /** Whether the server has the pictures of the texts. */
   pictures: boolean;
 }
+/** What the window for asking for access shows; `since` is the time of an open request. */
+export interface Access { name: string; email: string | null; intro: string; notice: string; since: string | null }
 /** A topic as in the file of the deployment. */
 export interface Topic {
   id: string; title: string; parent?: string; description?: string; related?: string[];
@@ -111,6 +115,8 @@ const part = encodeURIComponent;
 
 export const session = () => json<Session>("GET", "/chat/session");
 export const signOut = () => json<{ address: string }>("POST", "/auth/logout", {});
+export const requestAccess = (institute: string, reason: string) =>
+  json<{ since: string }>("POST", "/chat/access-request", { institute, reason });
 export const conversations = (after?: string) =>
   json<Paged<Conversation>>("GET", "/chat/conversations" + (after ? `?after=${part(after)}` : ""));
 export const rename = (id: string, title: string) =>
