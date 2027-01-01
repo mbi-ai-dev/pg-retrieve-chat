@@ -202,7 +202,9 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
   `__Host-`. The tokens stay in the memory of the chat server.
 - **Sessions in memory.** This needs no database, but allows only one replica, and a
   restart signs everybody out. While the user is still signed in at the sign-in service, that
-  should cost one redirect and no password. Conversations are not affected.
+  should cost one redirect and no password. Conversations are not affected. An update stops the old
+  replica before it starts the new one, because two at the same time do not know each other's
+  sessions.
 - **Renewal.** The agent uses the token during a whole turn. Before a turn, the server renews
   a token that would expire within the agent's time limit for a turn. Calls at the same
   time renew only once. If the service refuses, the user signs in again, and the page keeps the
@@ -376,7 +378,8 @@ results from connected accounts too, and tools stay read-only.
 
 1. Decided 2027-01-01: one application for the whole chain (4). To be looked at again if the agent or
    the core serves applications run by others, or if a sign-in service requires separate audiences.
-2. Sessions in memory, one replica (4).
+2. Decided 2027-01-01: sessions in memory, one replica per instance (4). To be looked at again if one
+   replica cannot carry the load, or if an instance must stay up during updates.
 3. Decided 2026-12-26: the page moves to React, TypeScript and Vite after the first deployment (8).
 4. Who may use an instance: each deployment decides, with a group at the sign-in service.
 5. How long conversations are kept: each deployment sets it in the agent
