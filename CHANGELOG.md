@@ -1,3 +1,9 @@
+## v0.1.0rc3 (2027-01-01)
+
+### Fix
+
+- show scanned pages and bitmap fonts of PDFs (#8)
+
 ## v0.1.0rc2 (2026-12-31)
 
 ### Feat
