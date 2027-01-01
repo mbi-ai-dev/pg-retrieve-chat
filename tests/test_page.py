@@ -280,6 +280,40 @@ def test_papers_on_a_phone(page: Page) -> None:
     expect(page.locator(".side:visible .doc")).to_contain_text("All of it.")
 
 
+def test_commands(page: Page, services: Services) -> None:
+    box, offers = page.locator("#ask"), page.locator("#commands li")
+    box.fill("/")
+    expect(offers).to_have_count(3)  # no /tokens in test mode, no topics
+    page.keyboard.press("Escape")
+    expect(offers).to_have_count(0)
+    box.fill("/PAP")
+    expect(offers).to_have_count(1)
+    page.keyboard.press("Tab")
+    expect(box).to_have_value("/papers ")
+    page.keyboard.type("paper 2")
+    page.keyboard.press("Enter")
+    expect(page.locator(".active button")).to_have_text("Title: paper 2 \u2715")
+    page.click("#to-chat")
+    expect(box).to_have_value("")
+    box.fill("/graph")
+    page.keyboard.press("Enter")
+    expect(page.locator("#toast")).to_contain_text("no command \u201c/graph\u201d")
+    expect(box).to_have_value("/graph")
+    box.fill("/help")
+    page.keyboard.press("Enter")
+    expect(offers).to_have_count(3)
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("[aria-selected=true][role=option]")).to_contain_text("/new")
+    assert not [c for c in services.calls if c[1] == "/v1/responses"]
+    ask(page, "slow")
+    expect(page.locator("#go")).to_have_text("Stop")
+    ask(page, "/new")  # also while an answer is being written
+    expect(page.locator(".eg h2")).to_be_visible()
+    assert services.left.wait(5)
+    ask(page, " /afs/x is a path")
+    expect(page.locator(".q")).to_have_text("/afs/x is a path")
+
+
 def test_name_and_logo_of_an_instance(browser: Browser, services: Services, tmp_path: Path) -> None:
     logo = tmp_path / "logo.svg"
     logo.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')

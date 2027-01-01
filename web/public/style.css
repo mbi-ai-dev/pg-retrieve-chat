@@ -101,3 +101,14 @@ header .tabs{flex:none}.tabs a{min-height:40px;padding:0 12px;border-radius:8px;
 .docs li{border-top:1px solid var(--line)}.docs button{display:flex;flex-direction:column;gap:2px;width:100%;text-align:start;padding:10px 8px;border-radius:0}.docs button:hover{background:var(--fill)}.docs button.on{background:var(--fill);box-shadow:inset 3px 0 var(--act)}
 .docs b{font-weight:600}
 @media(max-width:520px){header{padding:8px}#name{display:none}header #test{margin-inline-start:auto}}
+
+/* commands and personal tokens */
+#form{position:relative}#form #commands{position:absolute;inset:auto 16px calc(100% + 4px);max-width:720px;margin:auto;padding:6px;list-style:none;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 16px #0003;max-height:50vh;overflow:auto;z-index:3}
+#commands li{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;min-height:44px;padding:6px 12px;border-radius:8px;cursor:pointer}#commands li[aria-selected=true],#commands li:hover{background:var(--fill)}
+#commands b{min-width:150px;color:var(--act)}#commands i{font-style:normal;font-weight:400;color:var(--soft)}#commands span{color:var(--soft)}
+#tokens{width:min(620px,94vw);max-height:90vh;overflow:auto}#tokens .head{display:flex;align-items:center;justify-content:space-between}#tokens h2{font-size:20px;margin:0}
+#tokens form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:16px 0 8px}#tokens label{display:flex;flex-direction:column;font-size:14px;color:var(--soft)}#tokens label:first-child{flex:1 1 200px}
+#tokens select{font:inherit;font-size:16px;height:44px;border:1px solid var(--soft);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px}#tokens .go:disabled{opacity:.5;cursor:default}
+#tokens .made{background:var(--fill);border-radius:12px;padding:4px 16px 16px}.made>div{display:flex;gap:8px}#new-token{flex:1;font-family:ui-monospace,monospace}
+#tokens .said:empty{display:none}#tokens ul{list-style:none;margin:8px 0 0;padding:0}#tokens li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}#tokens li div{flex:1;overflow-wrap:anywhere}#tokens small{display:block;color:var(--soft);font-size:14px}
+#user{flex-wrap:wrap}#user #user-name{flex:1 1 100%}#user button{padding:0 8px;margin-inline-start:-8px;margin-inline-end:8px}

@@ -324,6 +324,28 @@ def test_signing_out(browser_a: Browser, issuer: Issuer) -> None:
     assert browser_a.call("GET", "/chat/session").status_code == 401
 
 
+def test_personal_tokens(browser_a: Browser, services: Services) -> None:
+    assert browser_a.call("GET", "/chat/tokens").status_code == 401
+    browser_a.sign_in()
+    listed = browser_a.call("GET", "/chat/tokens")
+    assert listed.headers["cache-control"] == "no-store"
+    found = listed.json()["tokens"]
+    assert [(t["label"], t["read_only"]) for t in found] == [
+        ("Laptop", True), ("From the <b>CLI</b>", False),
+    ]  # fmt: skip
+    made = browser_a.call("POST", "/chat/tokens", json={"label": "Notebook", "days": 30})
+    assert (made.status_code, made.json()["token"]) == (201, "pgr_new-secret")
+    assert made.headers["cache-control"] == "no-store"
+    wanted = {"label": "Notebook", "expires_in_days": 30, "role_ceiling": "read"}
+    assert services.calls[-1] == ("POST", "/v1/me/tokens", wanted)
+    more = {"label": "x", "days": 30, "role_ceiling": "admin"}
+    assert browser_a.call("POST", "/chat/tokens", json=more).status_code == 422
+    long = browser_a.call("POST", "/chat/tokens", json={"label": "x", "days": 365})
+    assert (long.status_code, "180 days" in long.json()["error"]["message"]) == (422, True)
+    assert browser_a.call("DELETE", "/chat/tokens/1").status_code == 204
+    assert services.calls[-1][:2] == ("DELETE", "/v1/me/tokens/1")
+
+
 def test_waiting_sign_ins_are_limited(browser_a: Browser, app: FastAPI) -> None:
     from pg_retrieve_chat import access
 
@@ -370,6 +392,38 @@ def test_a_question_survives_a_new_sign_in(signed_page: Page, app: FastAPI) -> N
     signed_page.click("#dialog-ok")
     expect(signed_page.locator("#user-name")).to_be_visible()
     expect(signed_page.locator("#ask")).to_have_value("page: how heavy is it?")
+
+
+def test_tokens_in_the_page(signed_page: Page, services: Services) -> None:
+    page = signed_page
+    page.fill("#ask", "/tokens")
+    page.keyboard.press("Enter")
+    entries = page.locator("#tokens li")
+    expect(entries).to_have_count(2)
+    expect(entries.last).to_contain_text("From the <b>CLI</b>")
+    expect(entries.last).to_contain_text("not limited to reading")
+    expect(page.locator("#token-days")).to_have_value("90")
+    page.fill("#token-name", "Notebook")
+    page.select_option("#token-days", "365")
+    page.click("#token-create")
+    expect(page.locator("#tokens .said")).to_have_text("expiry must be between 1 and 180 days")
+    page.select_option("#token-days", "180")
+    page.click("#token-create")
+    expect(page.locator("#new-token")).to_have_value("pgr_new-secret")
+    expect(entries).to_have_count(3)
+    page.click("[aria-label='Revoke Laptop']")
+    expect(page.locator("#dialog")).to_contain_text("Laptop")
+    page.keyboard.press("Escape")  # closes only the question
+    expect(page.locator("#new-token")).to_be_visible()
+    page.click("[aria-label='Revoke Laptop']")
+    page.click("#dialog-ok")
+    expect(entries).to_have_count(2)
+    stored = "JSON.stringify([{...localStorage}, {...sessionStorage}, location.href])"
+    assert "pgr_" not in page.evaluate(stored)
+    page.click("#tokens [aria-label=Close]")
+    page.click("#to-tokens")
+    expect(entries).to_have_count(2)
+    expect(page.locator("#new-token")).to_have_count(0)
 
 
 def test_a_user_without_documents_is_told(
