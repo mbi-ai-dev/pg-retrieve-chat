@@ -115,6 +115,12 @@ Wished for by the user (2026-12-24): find documents without a question.
   belong to several topics.
 - **A topic page:** a short description, subtopics and documents. A document opens in the source
   panel (3.1).
+- **A graph of the topics** (wished for 2026-12-31) as a second view of the same page: areas,
+  topics and subtopics as nodes, joined by the tree and by links between related topics.
+  Selecting a node opens its topic page beside the graph. The view can be moved and enlarged, and
+  the topic search marks its hits. Documents are not nodes.
+- **The tree stays the first view** (proposed). It works on a phone, with the keyboard and with a
+  screen reader; the graph shows nothing that the tree and the topic pages do not.
 - **"Ask about this topic"** starts a conversation limited to the documents of the topic and its
   subtopics. The limit is shown at the question and can be removed.
 - **Numbers and lists contain only what the user may read,** since they would otherwise reveal
@@ -127,11 +133,57 @@ What it needs, and does not exist yet:
   in its deployment package, and the documents carry the ids in a metadata field that the core can
   filter by. Without one, the project's plan has it in version 2, in `pg-retrieve-wiki`. Where a
   deployment has only metadata such as categories, topics or years, a flat list by those could
-  come earlier; the core can filter by them, but does not count documents per value.
+  come earlier: the document list (3.3).
 - **A limit per conversation in the agent,** as filter or topic, enforced in code like the
   agent's collections.
 
 The chat shows the browser only when the deployment provides topics.
+
+**The topics file** (proposed 2026-12-31). JSON, named by `topics.file` in the configuration;
+`topics.field` names the metadata field that holds the ids. The server refuses to start when the
+file is missing or wrong.
+
+```json
+{"topics": [
+  {"id": "energy", "title": "Energy"},
+  {"id": "energy/storage", "parent": "energy", "title": "Storage",
+   "description": "Batteries and heat stores", "related": ["materials/salts"],
+   "page": {"collection": "library/wiki", "doc_id": "topics.storage"}}
+]}
+```
+
+- `id` is the value in the documents, `parent` makes the tree, and the order of the file is the
+  order shown. `related` are the links of the graph; one side is enough. `page` is an optional
+  document whose text is shown as the longer description, read with the user's own rights.
+- **Documents of a topic** are those with its id or the id of a topic below it. The core compares
+  whole values, so the server sends all these ids as a list.
+- **No numbers of documents** at first: the core does not count per value, and a fixed number in
+  the file would count documents that the user may not read.
+- Everybody who can sign in sees the names and descriptions in the file, also of topics where they
+  may read nothing. A deployment must not put confidential names there.
+
+### 3.3 The document list
+
+Wished for by the user (2026-12-31): look through the documents without a question. It needs no
+taxonomy and comes before the topic browser, which uses the same list on its topic pages.
+
+- **A list** of the documents the user may read: title, one-line summary where there is one, and
+  the fields that the collection's profile names for lists. More are loaded on request, since the
+  core pages with a cursor and gives no total.
+- **Filters** by words in the title, by collection and by the fields that the deployment names:
+  a choice for keywords, a range for years, a text field for persons. Active filters are shown and can
+  be removed one by one. They are in the address of the page, so that a list can be kept as a
+  bookmark or passed on; the reader sees only what they may read themselves.
+- **Order** by title or by a field such as the year.
+- **Selecting a document** opens it in the source panel (3.1) at its first page. There is no cited
+  statement, so nothing is highlighted.
+- **Finding by content** stays with the question to the assistant. The title filter says so when it
+  finds nothing.
+- **Values to choose from** (proposed) are written in the configuration (`documents.filters`: field,
+  label and values). The core reports only the five most frequent values of a field. Without values
+  the user types one.
+
+It needs nothing new from core or agent.
 
 ## 4. Sign-in
 
@@ -185,6 +237,8 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `GET /chat/conversations/{id}/items` | open one |
 | `POST` and `DELETE /chat/conversations/{id}` | rename, delete |
 | `GET /chat/documents/{collection}/{doc_id}` | text of a page, for the source panel |
+| `GET /chat/documents` | the document list (3.3), paged; not built |
+| `GET /chat/topics` | the topics file (3.2); not built |
 | `POST /chat/responses` | ask; the answer is a stream of events |
 | `GET /health`, `/ready` | for the platform; both only say that the server runs, so that the page can still explain when the agent is down |
 
@@ -192,6 +246,9 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
   on the same host, with a route per path (decided 2026-12-26). The chat uses `/`, `/auth/`,
   `/chat/` and `/static/`.
 - Everything else is 404. The server does not forward unknown paths, headers or cookies.
+- `GET /chat/documents` accepts the title, the collections, a topic, the configured filter fields,
+  the order and the cursor only. The server builds the core's request from them, with the user's
+  token; it passes on no filter that is not configured.
 - `POST /chat/responses` accepts `model`, `input` and `conversation` only. The server sets
   `stream` and `store`.
 - The agent's event stream is passed on as it arrives, including its comments every 15 seconds
@@ -279,7 +336,7 @@ results from connected accounts too, and tools stay read-only.
 
 - One YAML file: address of the agent; `title`, `subtitle`, `logo`, `icon`, `color` (3), `question`, `intro`,
   `examples` and `notice`;
-  `pdf_sites`, `library_access`; the sign-in service, client id and scopes; session times. Secrets come from the
+  `pdf_sites`, `library_access`; `documents.filters` (3.3) and `topics` (3.2), both not built; the sign-in service, client id and scopes; session times. Secrets come from the
   environment: the client secret or the test token. The server refuses unknown keys.
 - One container of its own, one replica, no database, published like the agent's image. It runs
   under any user id with a read-only file system, and holds the page and its libraries.
@@ -304,9 +361,11 @@ results from connected accounts too, and tools stay read-only.
    texts, also the agent's output guard; a privacy notice, since conversations are stored.
 5. **Page moved to React, TypeScript and Vite** (8), with the same functions as before. No larger
    feature is added to the page before this.
-6. **Topic browser** (3.2), once there are topics to show.
-7. Our collections as a service for other assistants (7.1).
-8. Personal tokens, feedback and the rest of "Later".
+6. **Document list** (3.3).
+7. **Topic browser** (3.2), once there are topics to show: first the tree and the topic pages, then
+   the graph.
+8. Our collections as a service for other assistants (7.1).
+9. Personal tokens, feedback and the rest of "Later".
 
 ## 11. Open points
 
@@ -322,6 +381,11 @@ results from connected accounts too, and tools stay read-only.
 
 13. Where topics come from when a deployment has no taxonomy yet (3.2): an existing scheme, topics proposed by a model and corrected by
     people, or a hand-made list; and who maintains them.
+14. The library that places the nodes of the graph (3.2). Proposed: `d3-force` with `d3-zoom` and what
+    they need, not all of d3, drawn on a canvas. The policy in section 6 does not change.
+15. The form of the topics file (3.2), and whether the tree is the first view.
+16. Filter values from the configuration (3.3), or counts per value from the core for what a user may
+    read. The second would also give the topics their numbers, but is a change in the core.
 
 **To check with a real sign-in**
 
