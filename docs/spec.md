@@ -28,7 +28,7 @@ browser ──── chat server ────► agent ────► core
 
 - The **chat server** serves the page, handles the sign-in and forwards a fixed list of calls
   to the agent. The browser talks only to the chat server.
-- **The browser never receives a token.** It gets a session cookie that scripts cannot read.
+- **The browser never receives a token** of the sign-in. It gets a session cookie that scripts cannot read.
   A script smuggled into the page could then act only while the page is open, and only through
   the calls in section 5.
 - For the source panel the chat server reads document text from the core, also with the user's
@@ -53,8 +53,31 @@ browser ──── chat server ────► agent ────► core
 - **Incomplete answers** say why: stopped, time limit, too many steps.
 - Usable on a phone and with the keyboard; light and dark.
 
-**Later:** personal tokens for other MCP clients (7), feedback on answers, export, asking a
+**Later:** feedback on answers, export, asking a
 question again in a changed form, further languages for the page itself.
+
+**Tabs** (wished for 2027-01-01, not built): **Chat**, **Papers** (3.3) and **Topics** (3.2), at the
+top of the page.
+
+- The list of conversations belongs to the Chat tab. The source panel (3.1) opens beside each tab.
+- Each tab has its own address after the `#`, so that the back button and bookmarks work.
+- Changing the tab does not stop an answer that is being written, and each tab keeps its place.
+- Topics appears only when the deployment provides topics.
+
+**Commands** (wished for 2027-01-01, not built; the list is proposed). A question that starts with `/`
+is a command. The page carries it out itself; it never goes to the agent or the model.
+
+| Command | What it does |
+|---|---|
+| `/papers [words]` | open Papers, with the words as title filter |
+| `/topics [name]` | open Topics as a tree, with the name as search |
+| `/graph` | open Topics as a graph |
+| `/new` | start a new conversation |
+| `/tokens` | open the personal tokens (7) |
+| `/help` | list the commands |
+
+Typing `/` shows the list to choose from, by keyboard or pointer, with only what the instance has. An
+unknown command is not sent; the page says so. Everything that a command does has a button as well.
 
 **Name and logo of an instance** (wished for 2026-12-30). The same package serves several
 instances, which differ only in their configuration:
@@ -174,6 +197,14 @@ the tree.
 Wished for by the user (2026-12-31): look through the documents without a question. It needs no
 taxonomy and comes before the topic browser, which uses the same list on its topic pages.
 
+- **Collections as folders** (wished for 2027-01-01). The names of collections are paths, such as
+  `library/wiki`, so they are shown like the folders of a file system: on the left the folders, opened
+  level by level, on the right the documents of the selected collection. A folder that is not itself a
+  collection lists the documents of all collections below it. Only collections that the user may read
+  appear, and no folder without one. A path above the list leads back up. On a phone the folders and
+  the documents follow one after the other.
+- **Browsing and opening only** (decided 2027-01-01): documents are not picked for a question, so the
+  agent needs no change.
 - **A list** of the documents the user may read: title, one-line summary where there is one, and
   the fields that the collection's profile names for lists. More are loaded on request, since the
   core pages with a cursor and gives no total.
@@ -247,8 +278,10 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `GET /chat/conversations/{id}/items` | open one |
 | `POST` and `DELETE /chat/conversations/{id}` | rename, delete |
 | `GET /chat/documents/{collection}/{doc_id}` | text of a page, for the source panel |
+| `GET /chat/collections` | the names of the collections the user may read, for the folders (3.3); not built |
 | `GET /chat/documents` | the document list (3.3), paged; not built |
 | `GET /chat/topics` | the topics file (3.2); not built |
+| `GET` and `POST /chat/tokens`, `DELETE /chat/tokens/{id}` | personal tokens (7); not built |
 | `POST /chat/responses` | ask; the answer is a stream of events |
 | `GET /health`, `/ready` | for the platform; both only say that the server runs, so that the page can still explain when the agent is down |
 
@@ -288,11 +321,23 @@ make the model write a harmful link.
   cookie's `SameSite`.
 - Questions, answers and tokens are never logged.
 
-## 7. Personal tokens (second version)
+## 7. Personal tokens
 
 Users make tokens for their own MCP clients in the chat, as the core has no page. The server
 lists, creates and revokes them through the core's `/v1/me/tokens` with the user's sign-in
-token. A new token is shown once.
+token. Wished for 2027-01-01, not built.
+
+- **Making one:** a name and how long it is valid. The core sets the limits for all ways to make a
+  token: 90 days unless chosen otherwise, 365 at most (`auth.token_default_days` and
+  `auth.token_max_days` there). The page offers 30, 90, 180 and 365 days; the core refuses what is
+  too long, and the page shows its reason.
+- **Read only** (proposed): the server always asks for a token that may only read, whatever the
+  user's own rights are.
+- **Shown once** (proposed): the new token is in the answer to the page, with a button to copy it. The
+  page keeps it only until the window is closed, never in the storage of the browser. This is the one
+  exception to "the browser never receives a token" (2); the tokens of the sign-in stay on the server.
+- **The list** shows name, creation, expiry and last use, and a button to revoke, which asks first.
+- **Not in test mode:** everybody there shares one token, so the page does not offer this.
 
 ### 7.1 Connected accounts (overall plan, not the first version)
 
@@ -332,16 +377,18 @@ results from connected accounts too, and tools stay read-only.
 
 - **Server:** Python 3.12, FastAPI, httpx, pydantic, uvicorn, and Authlib for OIDC. The same
   tools as agent and core, so that one person can maintain all three.
-- **Page, now:** plain JavaScript modules without a build step, with four libraries stored in the
-  repository at fixed versions: markdown-it, KaTeX, DOMPurify and PDF.js. It stays so for the
-  first deployment.
-- **Page, later** (decided 2026-12-26): React with TypeScript, built with Vite, for easier
-  maintenance as the page grows. The switch comes after the first deployment and before the topic
-  browser (10).
-  - The result is static files, served by the chat server as now. Node is needed only to build.
-  - Dependencies stay few: React, Vite, TypeScript and the four libraries above; no library for
-    state and no large UI kit. Versions are locked and at least two weeks old.
-  - The server, the calls in section 5 and the rules in section 6 do not change.
+- **Page:** React with TypeScript, built with Vite, for easier maintenance as the page grows
+  (decided 2026-12-26; decided 2027-01-01 to do it now and not after the first deployment).
+  - The sources are in `web/`. The result is static files in `src/pg_retrieve_chat/static/`, which
+    are not in the repository; the chat server serves them. Node is needed only to build: in CI, for a
+    release and in a stage of the image.
+  - Dependencies stay few: React, Vite, TypeScript with the types of React, and markdown-it, KaTeX,
+    DOMPurify and PDF.js; no library for state and no large UI kit. Versions are exact, locked with
+    their hashes, and at least two weeks old. Install scripts of packages do not run.
+  - Text from documents and the model becomes page elements only in `web/src/render.ts`, after the
+    cleaning of section 6, and never through `dangerouslySetInnerHTML`.
+  - The server and the rules in section 6 do not change. Nothing is put inline by the build, since
+    the content security policy refuses it.
 - **Not Open WebUI or a similar product** (decided earlier): it brings its own users,
   conversations and model handling, which the agent already covers.
 
@@ -369,16 +416,19 @@ results from connected accounts too, and tools stay read-only.
 1. **Page and server in test mode:** list, ask, stream, steps, sources. Used locally, against a
    local agent. The look and the handling are judged here.
 2. **Sign-in:** first a real token is looked at (11), then sessions, renewal and sign-out.
-3. **First deployment** for a small named group, with a required role at the sign-in service.
-4. **Before a wider audience:** limits per user in the agent; for collections with restricted
-   texts, also the agent's output guard; a privacy notice, since conversations are stored.
-5. **Page moved to React, TypeScript and Vite** (8), with the same functions as before. No larger
+3. **Page moved to React, TypeScript and Vite** (8), with the same functions as before. No larger
    feature is added to the page before this.
-6. **Document list** (3.3).
+4. **Tabs and commands** (3).
+5. **Papers** (3.3): folders of collections and the document list.
+6. **Personal tokens** (7). The core has all that is needed.
 7. **Topic browser** (3.2), once there are topics to show: first the tree and the topic pages, then
    the graph.
 8. Our collections as a service for other assistants (7.1).
-9. Personal tokens, feedback and the rest of "Later".
+9. Feedback and the rest of "Later".
+
+The **first deployment,** for a small named group and with a required role at the sign-in service, does
+not wait for 4 to 9. **Before a wider audience:** limits per user in the agent; for collections with
+restricted texts, also the agent's output guard; a privacy notice, since conversations are stored.
 
 ## 11. Open points
 
@@ -388,7 +438,8 @@ results from connected accounts too, and tools stay read-only.
    the core serves applications run by others, or if a sign-in service requires separate audiences.
 2. Decided 2027-01-01: sessions in memory, one replica per instance (4). To be looked at again if one
    replica cannot carry the load, or if an instance must stay up during updates.
-3. Decided 2026-12-26: the page moves to React, TypeScript and Vite after the first deployment (8).
+3. Decided 2026-12-26: the page moves to React, TypeScript and Vite. Decided 2027-01-01: now, not
+   after the first deployment (8).
 4. Who may use an instance: each deployment decides, with a group at the sign-in service.
 5. How long conversations are kept: each deployment sets it in the agent
    (`conversations.retention_days`, proposed 90 days after the last turn) and names the same number
@@ -403,6 +454,10 @@ results from connected accounts too, and tools stay read-only.
     core, for what a user may read, would also give the topics their numbers, but are a change in the
     core. To be looked at again if the lists become too long or change too often to keep by hand, or
     if users ask for numbers.
+
+17. The commands (3): which ones, and their names.
+18. Personal tokens (7): that a new token is shown once in the browser, and that all of them may only
+    read.
 
 **To check with a real sign-in**
 
