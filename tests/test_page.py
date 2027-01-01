@@ -31,6 +31,37 @@ def page(browser: Browser, chat: str) -> Iterator[Page]:
     context.close()
 
 
+def pdf_of_pictures() -> bytes:
+    """One page: a black CCITT picture on its left half, a black JPEG 2000 one on its right."""
+    ccitt = bytes.fromhex("26a2fffc00400400")  # group 4, 8 by 8
+    jpx = bytes.fromhex(
+        "ff4fff51002900000000000800000008000000000000000000000008000000080000000000000000000107"
+        "0101ff52000c00000001000004040001ff5c00044040ff640025000143726561746564206279204f70656e"
+        "4a5045472076657273696f6e20322e352e34ff90000a0000000000160001ff93df8028115054a36fffd9"
+    )
+    inline = b"/W 8 /H 8 /BPC 1 /CS /G /F /CCF /DP <</K -1 /Columns 8 /Rows 8>>"
+    content = b"q 50 0 0 100 0 0 cm BI %s ID %s EI Q q 50 0 0 100 50 0 cm /J Do Q" % (inline, ccitt)
+    picture = (
+        b"/Type/XObject/Subtype/Image/Width 8/Height 8/BitsPerComponent 8/ColorSpace/DeviceGray"
+    )
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]/Contents 4 0 R"
+        b"/Resources<</XObject<</J 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(content), content),
+        b"<<%s/Filter/JPXDecode/Length %d>>stream\n%s\nendstream" % (picture, len(jpx), jpx),
+    ]
+    pdf, places = b"%PDF-1.5\n", []
+    for number, body in enumerate(objects, 1):
+        places.append(len(pdf))
+        pdf += b"%d 0 obj%s\nendobj\n" % (number, body)
+    table = b"".join(b"%010d 00000 n \n" % place for place in places)
+    size = len(objects) + 1
+    end = b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (size, len(pdf))
+    return pdf + b"xref\n0 %d\n0000000000 65535 f \n%s%s" % (size, table, end)
+
+
 def ask(page: Page, question: str = "page: x") -> None:
     page.fill("#ask", question)
     page.keyboard.press("Enter")
@@ -167,3 +198,32 @@ def test_name_and_logo_of_an_instance(browser: Browser, services: Services, tmp_
         page.set_viewport_size({"width": 360, "height": 740})
         expect(page.locator(".eg .name")).to_have_text("WIDGETS \u2013 Maps for <b>all</b>")
         page.close()
+
+
+def test_a_pdf_shows_its_pictures(browser: Browser, chat: str) -> None:
+    """Scans and bitmap fonts need decoders that PDF.js loads separately."""
+    address = "https://papers.example.org/pdf/scan"
+    page = browser.new_page()
+    page.set_default_timeout(10_000)
+    page.route(
+        address,
+        lambda route: route.fulfill(
+            body=pdf_of_pictures(),
+            content_type="application/pdf",
+            headers={"access-control-allow-origin": "*"},
+        ),
+    )
+    page.goto(f"{chat}/?key={KEY}")
+    expect(page.locator(".eg h2")).to_be_visible()
+    source = {"collection": "papers/widgets", "doc_id": "scan", "pages": [1, 1], "url": address}
+    page.evaluate("async (s) => (await import('/static/js/source.js')).open(s, '')", source)
+    page.click("#tab-pdf")
+    expect(page.locator("#doc canvas")).to_be_visible()
+    dark = page.locator("#doc canvas").evaluate(
+        """(canvas) => [0.25, 0.75].map((x) => {
+            const at = [canvas.width * x, canvas.height / 2];
+            return canvas.getContext("2d").getImageData(...at, 1, 1).data[0] < 50;
+        })"""
+    )
+    assert dark == [True, True]
+    page.close()
