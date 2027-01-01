@@ -24,10 +24,13 @@ export interface Listed {
 export interface Token {
   id: number; label: string; created_at: string; expires_at: string; last_used_at: string | null; read_only: boolean;
 }
-/** A document that no citation points to. */
-interface About {
+/** How to cite a document. */
+export interface Reference { line: string; publisher: string | null; bibtex: string }
+/** What is known of a document besides its pages. */
+export interface About {
   collection: string; doc_id: string; title: string | null; version: string | null; rights: string | null;
   url: string | null; total_pages: number | null; paged: boolean; text: string | null;
+  reference: Reference | null;
 }
 export interface Conversation { id: string; metadata?: { title?: string } }
 interface Paged<T> { data: T[]; has_more: boolean; last_id?: string }

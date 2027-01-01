@@ -83,7 +83,7 @@ function Chat({ settings }: { settings: Session }) {
     const found = await api.about(collection, doc_id);
     if (key !== opened.current) return; // another one was opened meanwhile
     setPaper({
-      key, sentence: "", total: found.total_pages, whole: found.text,
+      key, sentence: "", total: found.total_pages, whole: found.text, about: found,
       source: {
         collection, doc_id, server: "core", title: found.title || doc_id, pages: found.paged ? [1, 1] : null,
         ...(found.url && { url: found.url }), ...(found.version && { version: found.version }),
@@ -402,8 +402,8 @@ function Chat({ settings }: { settings: Session }) {
           ) : tab === "papers" && <div className="wrap"><p>Loading …</p></div>}
         </div>
       </main>
-      {shown && <SourcePanel key={`c${shown.key}`} shown={shown} settings={settings} close={close} hidden={tab !== "chat"} />}
-      {paper && <SourcePanel key={`p${paper.key}`} shown={paper} settings={settings} close={() => setPaper(null)} hidden={tab !== "papers"} />}
+      {shown && <SourcePanel key={`c${shown.key}`} shown={shown} settings={settings} close={close} say={say} hidden={tab !== "chat"} />}
+      {paper && <SourcePanel key={`p${paper.key}`} shown={paper} settings={settings} close={() => setPaper(null)} say={say} hidden={tab !== "papers"} />}
       {keys && <Tokens close={closeKeys} confirm={dialog} failed={failed} />}
       {question && <Dialog question={question} />}
       <div id="toast" role="status" hidden={!toast}>{toast?.text}</div>

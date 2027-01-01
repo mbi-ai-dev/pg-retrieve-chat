@@ -165,7 +165,9 @@ def record_of(path: str) -> Any:
     paged = name != "wiki"
     return {
         "collection": name, "doc_id": doc, "title": f"The record of {doc}", "version": "v1",
-        "metadata": {"internal": "secret"}, "source": {"url": f"https://papers.example.org/pdf/{doc}"},
+        "metadata": {"internal": "secret", "collaborations": ["WIDGET"], "year": 1999},
+        "aliases": [f"doi:10.1234/{doc}", "arxiv:hep-ex/9901001"] if paged else [],
+        "source": {"url": f"https://papers.example.org/pdf/{doc}"},
         "pages": [[1, 0]] if paged else None, "n_pages": 4, "text": WHOLE,
     }  # fmt: skip
 

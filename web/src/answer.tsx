@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Annotation, Item, Outcome, Part, Source, StreamEvent } from "./api";
 import { Nodes } from "./nodes";
 import { mark, render, renderTitle, replaceMarks, unmarked } from "./render";
+import { CopySign } from "./signs";
 
 const NAMES: Record<string, string> = {
   list_collections: "Looked at the collections", list_documents: "Listed documents",
@@ -252,7 +253,8 @@ export function Answer({ turn, show, say }: { turn: Turn; show: Show; say: (text
           </ul>
         )}
         {!running && texts.length > 0 && (
-          <button type="button" className="act" onClick={copy}>Copy answer with sources</button>
+          <button type="button" className="act" aria-label="Copy answer with sources" title="Copy answer with sources"
+            onClick={copy}><CopySign /></button>
         )}
       </div>
     </div>

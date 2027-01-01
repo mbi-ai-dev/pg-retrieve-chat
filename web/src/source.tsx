@@ -1,11 +1,12 @@
 // The source panel (docs/spec.md 3.1): a page as text or as PDF, or the ways to get it.
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Title } from "./answer";
 import * as api from "./api";
 import type { Session, Source } from "./api";
 import { render } from "./render";
+import { CopySign } from "./signs";
 
 const VIEW = "pg-retrieve-chat.view";
 
@@ -17,6 +18,8 @@ export interface Shown {
   total?: number | null;
   /** The whole text of a document without pages. */
   whole?: string | null;
+  /** The document, when it was looked up already. */
+  about?: api.About;
 }
 
 type Content =
@@ -38,8 +41,8 @@ function savedView(): "text" | "pdf" {
 }
 
 /** Shows one source. Give it a new `key` for each `shown`, so that it starts at the cited page. */
-export function SourcePanel({ shown, settings, close, hidden }: {
-  shown: Shown; settings: Session; close: () => void; hidden: boolean;
+export function SourcePanel({ shown, settings, close, say, hidden }: {
+  shown: Shown; settings: Session; close: () => void; say: (text: string) => void; hidden: boolean;
 }) {
   const { source, sentence } = shown;
   const id = useId(); // each tab of the page can have its own panel
@@ -52,9 +55,21 @@ export function SourcePanel({ shown, settings, close, hidden }: {
   const [content, setContent] = useState<Content>({ kind: "loading" });
   const box = useRef<HTMLDivElement>(null);
 
+  const [about, setAbout] = useState(shown.about);
+  const asked = useRef<Promise<api.About> | null>(null); // once, for the reference and for the text
+  const lookUp = useCallback(() =>
+    (asked.current ??= shown.about ? Promise.resolve(shown.about) : api.about(source.collection, source.doc_id)),
+  [shown.about, source]);
   const [address, setAddress] = useState(source.url); // a citation can lack it
   const pdf = pdfUrl({ ...source, url: address }, settings.pdf_sites);
   const asPdf = view === "pdf" && pdf !== null && page !== null;
+
+  useEffect(() => {
+    let current = true;
+    // without it the panel only lacks the reference
+    if (source.server === "core") lookUp().then((found) => { if (current) setAbout(found); }, () => {});
+    return () => { current = false; };
+  }, [source, lookUp]);
 
   useEffect(() => {
     let current = true; // answers that arrive after the user moved on are dropped
@@ -67,7 +82,7 @@ export function SourcePanel({ shown, settings, close, hidden }: {
       put({ kind: "loading" });
       try {
         if (page === null) {
-          const found = await api.about(source.collection, source.doc_id);
+          const found = await lookUp();
           if (!current) return;
           setAddress((known) => known || (found.url ?? undefined));
           if (found.paged) {
@@ -103,7 +118,7 @@ export function SourcePanel({ shown, settings, close, hidden }: {
     };
     void load();
     return () => { current = false; };
-  }, [source, page, asPdf, pdf, last, whole]);
+  }, [source, page, asPdf, pdf, last, whole, lookUp]);
 
   useLayoutEffect(() => {
     const at = box.current;
@@ -122,6 +137,13 @@ export function SourcePanel({ shown, settings, close, hidden }: {
   const cited = page !== null && first !== null && last !== null && page >= first && page <= last;
   const where = [lost ? "The cited page is not known" : "", cited ? source.heading_path?.at(-1) : "", version(source)].filter(Boolean).join(", ");
   const url = webUrl({ ...source, url: address });
+  const reference = about?.reference;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(reference?.bibtex ?? "");
+      say("Copied as BibTeX.");
+    } catch { say("The browser did not allow copying."); }
+  };
 
   return (
     <aside className="side" aria-label="Source" hidden={hidden}>
@@ -130,6 +152,13 @@ export function SourcePanel({ shown, settings, close, hidden }: {
           <Title as="h2" text={source.title || source.doc_id} />
           <button type="button" className="close" aria-label="Close source" onClick={close}>✕</button>
         </div>
+        {reference && (
+          <p className="reference">
+            <span>{reference.line}</span>
+            <button type="button" aria-label="Copy reference as BibTeX" title="Copy reference as BibTeX"
+              onClick={copy}><CopySign /></button>
+          </p>
+        )}
         <p className="doc-place">{where}</p>
       </div>
       <div className="bar">
@@ -140,9 +169,12 @@ export function SourcePanel({ shown, settings, close, hidden }: {
             disabled={!pdf || page === null}
             title={pdf ? undefined : "This source has no PDF that can be shown here"} onClick={() => choose("pdf")}>PDF</button>
         </div>
-        {url && (
+        {reference?.publisher && (
+          <a className="publisher" target="_blank" rel="noopener noreferrer" href={reference.publisher}>Publisher ↗</a>
+        )}
+        {url && url !== reference?.publisher && (
           <a className="original" target="_blank" rel="noopener noreferrer"
-            href={pdf && page ? `${url}#page=${page}` : url}>Open original ↗</a>
+            href={pdf && page ? `${url}#page=${page}` : url}>{pdf ? "Open PDF" : "Open original"} ↗</a>
         )}
         <div className="pager">
           <button type="button" className="back" aria-label="Previous page" disabled={page === null || page <= 1}

@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pg_retrieve_chat.access import SignedOutError, SignIn, SignInError, TestMode
 from pg_retrieve_chat.colour import theme
 from pg_retrieve_chat.config import PICTURES, Config
+from pg_retrieve_chat.reference import reference
 
 log = logging.getLogger("pg_retrieve_chat")
 
@@ -507,13 +508,14 @@ def listing(given: list[tuple[str, str]], fields: list[str]) -> tuple[dict[str, 
 
 
 def about(document: dict[str, Any], links: list[str]) -> dict[str, Any]:
-    """What the source panel needs to open a document that no citation points to."""
+    """What the source panel needs to know of a document besides a page."""
     paged = bool(document.get("pages"))
     return {
         **{k: document.get(k) for k in ("collection", "doc_id", "title", "version", "rights")},
         "url": web_address(links, document.get("source")),
         "total_pages": document.get("n_pages") if paged else None,
         "paged": paged,
+        "reference": reference(document),
         "text": None if paged else document.get("text"),
     }
 
