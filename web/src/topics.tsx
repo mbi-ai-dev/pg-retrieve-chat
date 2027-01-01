@@ -1,7 +1,7 @@
-// The Topics tab: a tree, a page for each topic with its papers, and the graph (docs/spec.md 3.2).
+// The Topics tab, a tree and a page for each topic with its papers, and the Graph tab (docs/spec.md 3.2).
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
-import type { Collection, Filter, Listed, Topic } from "./api";
+import type { Collection, Filter, Topic } from "./api";
 import { Graph } from "./graph";
 import { Nodes } from "./nodes";
 import { Documents, Field } from "./papers";
@@ -64,56 +64,67 @@ const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toL
 
 interface Shown {
   topics: Topical; field: string; collections: Collection[]; filters: Filter[]; place: TopicsPlace;
-  open: (document: Listed) => void; current: string | null;
 }
 
-export function Topics({ shown, ...props }: Shown & { shown: boolean }) {
-  const { topics, place } = props;
-  const hits = useMemo(() => {
-    const words = plain(place.find).split(/\s+/).filter(Boolean);
+/** The topics whose names have all the words; null without words. */
+function useHits(topics: Topical, find: string): Topic[] | null {
+  return useMemo(() => {
+    const words = plain(find).split(/\s+/).filter(Boolean);
     return words.length ? topics.all.filter((t) => words.every((w) => plain(t.title).includes(w))) : null;
-  }, [topics, place.find]);
-  const none = hits?.length === 0 && <p role="status">No topic has this name.</p>;
-  const finder = (
+  }, [topics, find]);
+}
+
+function Finder({ place, hits }: { place: TopicsPlace; hits: Topic[] | null }) {
+  return (
     <form className="finder" onSubmit={(e) => e.preventDefault()}>
       <Field label="Find a topic" value={place.find} change={(find) => location.replace(topicsHash({ ...place, find }))} />
-      <div className="tabs" role="navigation" aria-label="Show the topics as">
-        <a href={topicsHash({ ...place, graph: false })} aria-current={place.graph ? undefined : "true"}>Tree</a>
-        <a href={topicsHash({ ...place, graph: true })} aria-current={place.graph ? "true" : undefined}>Graph</a>
-      </div>
+      {hits?.length === 0 && <p role="status">No topic has this name.</p>}
     </form>
   );
-  if (!place.graph)
-    return (
-      <div>
-        {finder}
-        {none}
-        {hits ? (
-          <ul className="wrap found">
-            {hits.map((t) => (
-              <li key={t.id}><a href={topicsHash({ ...place, topic: t.id, find: "" })}>
-                <span>{t.title}</span>
-                {t.parent && <small>{topics.way(t.parent).map((p) => p.title).join(" › ")}</small>}
-              </a></li>
-            ))}
-          </ul>
-        ) : <TopicPage {...props} />}
-      </div>
-    );
+}
+
+export function Topics(props: Shown) {
+  const { topics, place } = props;
+  const hits = useHits(topics, place.find);
   return (
     <>
-      {finder}
-      {none}
-      <div className="split">
-        <Graph topics={topics} selected={place.topic} marked={hits} shown={shown}
-          choose={(topic) => { location.hash = topicsHash({ ...place, topic }); }} />
-        {place.topic && <div className="beside"><TopicPage {...props} /></div>}
-      </div>
+      <Finder place={place} hits={hits} />
+      {hits ? (
+        <ul className="wrap found">
+          {hits.map((t) => (
+            <li key={t.id}><a href={topicsHash({ ...place, topic: t.id, find: "" })}>
+              <span>{t.title}</span>
+              {t.parent && <small>{topics.way(t.parent).map((p) => p.title).join(" › ")}</small>}
+            </a></li>
+          ))}
+        </ul>
+      ) : <TopicPage {...props} />}
     </>
   );
 }
 
-function TopicPage({ topics, field, collections, filters, place, open, current }: Shown) {
+/** The graph over the whole page; the page of the selected topic stands beside it. */
+export function TopicGraph({ shown, ...props }: Shown & { shown: boolean }) {
+  const { topics, place } = props;
+  const hits = useHits(topics, place.find);
+  const choose = (topic: string) => { location.hash = topicsHash({ ...place, topic }); };
+  return (
+    <>
+      <div className="graph">
+        <Graph topics={topics} selected={place.topic} marked={hits} shown={shown} choose={choose} />
+        <Finder place={place} hits={hits} />
+      </div>
+      {place.topic && (
+        <div className="beside">
+          <button type="button" className="close" aria-label="Close topic" onClick={() => choose("")}>✕</button>
+          <TopicPage {...props} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function TopicPage({ topics, field, collections, filters, place }: Shown) {
   const { topic: id, wanted } = place;
   const topic = topics.by.get(id);
   const to = (topic: string) => topicsHash({ ...place, topic });
@@ -129,6 +140,8 @@ function TopicPage({ topics, field, collections, filters, place, open, current }
         {id && <span><a href={to("")}>{ALL}</a> › </span>}
         {way.slice(0, -1).map((t) => <span key={t.id}><a href={to(t.id)}>{t.title}</a> › </span>)}
         <h2>{topic ? topic.title : id ? "There is no such topic" : ALL}</h2>
+        {topic && <a className="other" href={topicsHash({ ...place, graph: !place.graph, find: "" })}>
+          {place.graph ? "Show in the tree" : "Show in the graph"}</a>}
       </nav>
       {topic?.description && <p className="about-topic">{topic.description}</p>}
       {topic?.page && <Longer key={id} page={topic.page} />}
@@ -138,7 +151,7 @@ function TopicPage({ topics, field, collections, filters, place, open, current }
       {topic && <h3>Papers</h3>}
       {topic && (inside.length ? (
         <Documents within={{ topic: id }} collections={inside} filters={others} wanted={wanted}
-          address={(wanted) => topicsHash({ ...place, wanted })} open={open} current={current} />
+          address={(wanted) => topicsHash({ ...place, wanted })} />
       ) : <p>There are no papers here that you may read.</p>)}
     </div>
   );

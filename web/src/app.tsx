@@ -2,21 +2,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Answer, Turn } from "./answer";
 import * as api from "./api";
-import type { Conversation, Listed, Session } from "./api";
+import type { Conversation, Session } from "./api";
 import { exact, isCommand, offered, type Command } from "./commands";
 import { Dialog, type Question } from "./dialog";
 import { Folders, Papers, useCollections } from "./papers";
-import { papersHash, papersPlace, tabOf, topicsHash, topicsPlace, useHash, type Tab } from "./place";
+import { keep, keyOf, Paper, PaperTabs, restored, withPaper } from "./opened";
+import { paperPlace, papersHash, papersPlace, tabOf, topicsHash, topicsPlace, useHash } from "./place";
 import { SourcePanel, type Shown } from "./source";
 import { Tokens } from "./tokens";
-import { Topics, TopicTree, useTopics } from "./topics";
+import { TopicGraph, Topics, TopicTree, useTopics } from "./topics";
 
 const DRAFT = "pg-retrieve-chat.draft";
 const ENDS = ["response.completed", "response.incomplete", "response.failed"];
 const narrow = () => innerWidth < 1181;
 const title = (c: Conversation) => c.metadata?.title || "Conversation";
-
-const idOf = (paper: Shown | null | undefined) => (paper ? `${paper.source.collection}/${paper.source.doc_id}` : null);
 
 /** What was typed before signing in again. */
 function takeDraft(): string {
@@ -53,6 +52,7 @@ function Chat({ settings }: { settings: Session }) {
   const [text, setText] = useState(takeDraft);
   const [shown, setShown] = useState<(Shown & { key: number }) | null>(null);
   const [shut, setShut] = useState(narrow);
+  const [over, setOver] = useState(false); // the left side, opened above a tab that has the whole page
   const [toast, setToast] = useState<{ text: string } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
 
@@ -60,15 +60,34 @@ function Chat({ settings }: { settings: Session }) {
   const hash = useHash();
   const withTopics = settings.topics !== null;
   const tab = tabOf(hash, withTopics);
-  const places = useRef({ chat: "#/chat", papers: "#/papers", topics: "#/topics" }); // each tab comes back to its own
-  places.current[tab] = hash || "#/chat";
+  const places = useRef({ chat: "#/chat", papers: "#/papers", topics: "#/topics", graph: "#/graph" }); // each tab comes back to its own
+  const last = useRef<keyof typeof places.current>("chat"); // where closing the last paper leads
+  if (tab !== "paper") places.current[last.current = tab] = hash || "#/chat";
+  const full = tab === "graph" || tab === "paper";
   const papersAt = places.current.papers;
   const place = useMemo(() => papersPlace(papersAt), [papersAt]);
   const topicsAt = places.current.topics;
   const topicPlace = useMemo(() => topicsPlace(topicsAt), [topicsAt]);
+  const graphAt = places.current.graph;
+  const graphPlace = useMemo(() => topicsPlace(graphAt), [graphAt]);
   const library = useCollections(tab !== "chat");
-  const topics = useTopics(tab === "topics");
-  const [papers, setPapers] = useState<Partial<Record<Tab, (Shown & { key: number }) | null>>>({}); // opened in each tab
+  const topics = useTopics(tab === "topics" || tab === "graph");
+  const drawn = useRef(false); // the graph is made when it is first wanted
+  drawn.current ||= tab === "graph";
+
+  const [kept, setKept] = useState(restored);
+  const opened = useMemo(() => withPaper(kept, hash), [kept, hash]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const named = useCallback((key: string, name: string) => setNames((names) => ({ ...names, [key]: name })), []);
+  const here = paperPlace(hash);
+  const paper = here && keyOf(here);
+  useEffect(() => { setKept(opened); keep(opened); }, [opened]);
+  const closePaper = (hash: string) => {
+    const at = opened.indexOf(hash);
+    if (keyOf(paperPlace(hash)!) === paper) // not in the history, where "back" would open it again at once
+      location.replace(opened[at + 1] ?? opened[at - 1] ?? places.current[last.current]);
+    setKept(opened.filter((h) => h !== hash));
+  };
 
   const [keys, setKeys] = useState(false); // the window for personal tokens
   const [picked, setPicked] = useState(0); // in the list of commands
@@ -78,26 +97,13 @@ function Chat({ settings }: { settings: Session }) {
   const talk = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const opened = useRef(0);
+  const shows = useRef(0);
   now.current.text = text;
 
   const say = useCallback((said: string) => setToast({ text: said }), []);
   const show = useCallback((source: Shown["source"], sentence: string) =>
-    setShown({ source, sentence, key: ++opened.current }), []);
+    setShown({ source, sentence, key: ++shows.current }), []);
   const close = useCallback(() => setShown(null), []);
-  const openPaper = async (tab: Tab, { collection, doc_id }: Listed) => {
-    const key = ++opened.current;
-    const found = await api.about(collection, doc_id);
-    if (key !== opened.current) return; // another one was opened meanwhile
-    setPapers((papers) => ({ ...papers, [tab]: {
-      key, sentence: "", total: found.total_pages, whole: found.text, about: found,
-      source: {
-        collection, doc_id, server: "core", title: found.title || doc_id, pages: found.paged ? [1, 1] : null,
-        ...(found.url && { url: found.url }), ...(found.version && { version: found.version }),
-        ...(found.rights && { rights: found.rights }),
-      },
-    } }));
-  };
   const dialog = useCallback((text: string, ok: string, value?: string) =>
     new Promise<string | null>((done) => setQuestion({
       text, ok, ...(value !== undefined && { value }),
@@ -129,7 +135,9 @@ function Chat({ settings }: { settings: Session }) {
 
   const signOut = async () => {
     stop();
-    location.href = (await api.signOut()).address;
+    const { address } = await api.signOut();
+    keep(null);
+    location.href = address;
   };
 
   // conversations -------------------------------------------------------------------------
@@ -237,9 +245,9 @@ function Chat({ settings }: { settings: Session }) {
     ...(withTopics ? [
       { name: "topics", words: "name", about: "Look through the topics, or find one by its name",
         run: (find: string) => { location.hash = find ? topicsHash({ topic: "", graph: false, find, wanted: {} })
-          : topicsHash({ ...topicPlace, graph: false }); } },
+          : places.current.topics; } },
       { name: "graph", about: "Show the topics as a graph",
-        run: () => { location.hash = topicsHash({ ...topicPlace, graph: true }); } },
+        run: () => { location.hash = places.current.graph; } },
     ] : []),
     { name: "new", about: "Start a new conversation", run: fresh },
     ...(settings.test_mode ? [] : [{ name: "tokens", about: "Make or revoke tokens for other programs", run: () => setKeys(true) }]),
@@ -296,13 +304,15 @@ function Chat({ settings }: { settings: Session }) {
 
   useEffect(() => {
     const click = (e: MouseEvent) => {
-      if (narrow() && e.target instanceof Element && !e.target.closest("#nav, dialog, #menu")) setShut(true);
+      if (!(e.target instanceof Element) || e.target.closest("#nav, dialog, #menu")) return;
+      if (narrow()) setShut(true);
+      setOver(false);
     };
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       const tab = tabOf(location.hash, withTopics);
       if (tab === "chat") close();
-      else setPapers((papers) => ({ ...papers, [tab]: null }));
+      else if (tab === "graph") location.hash = topicsHash({ ...topicsPlace(location.hash), topic: "" });
     };
     // calls that a click started and nobody waits for
     const rejected = (e: PromiseRejectionEvent) => {
@@ -321,12 +331,16 @@ function Chat({ settings }: { settings: Session }) {
     };
   }, [close, say, signInAgain, withTopics]);
 
+  const chosen = () => { // in the tree on the left
+    if (narrow()) setShut(true);
+    setOver(false);
+  };
   const chat = chats.find((c) => c.id === current);
   const { page } = settings;
 
   return (
-    <div id="app" className={shut ? "shut" : ""}>
-      <nav id="nav" aria-label={{ chat: "Conversations", papers: "Folders", topics: "Topics" }[tab]}>
+    <div id="app" className={`${full ? "full " : ""}${(full ? !over : shut) ? "shut" : ""}`}>
+      <nav id="nav" aria-label={{ chat: "Conversations", papers: "Folders", paper: "Folders", topics: "Topics", graph: "Topics" }[tab]}>
         <div id="brand">
           {page.logo && <img id="logo" alt="" src="/static/brand/logo" />}
           <div><h1 id="title">{page.title}</h1><p id="subtitle">{page.subtitle}</p></div>
@@ -345,11 +359,11 @@ function Chat({ settings }: { settings: Session }) {
         {older && <button type="button" id="more" onClick={() => void loadList(chats.at(-1)?.id)}>Show older</button>}
         <small>Only you can see your conversations.</small>
         </div>
-        <div className="part" hidden={tab !== "papers"}>
-          {library && <Folders root={library.root} place={place} chosen={() => { if (narrow()) setShut(true); }} />}
+        <div className="part" hidden={tab !== "papers" && tab !== "paper"}>
+          {library && <Folders root={library.root} place={place} chosen={chosen} />}
         </div>
-        <div className="part" hidden={tab !== "topics"}>
-          {topics && <TopicTree topics={topics} place={topicPlace} chosen={() => { if (narrow()) setShut(true); }} />}
+        <div className="part" hidden={tab !== "topics" && tab !== "graph"}>
+          {topics && <TopicTree topics={topics} place={tab === "graph" ? graphPlace : topicPlace} chosen={chosen} />}
         </div>
         {!settings.test_mode && (
           <div id="user"><span id="user-name">{settings.name}</span>
@@ -359,13 +373,17 @@ function Chat({ settings }: { settings: Session }) {
       </nav>
       <main>
         <header>
-          <button type="button" id="menu" aria-label="Show or hide the left side" onClick={() => setShut(!shut)}>☰</button>
+          <button type="button" id="menu" aria-label="Show or hide the left side" aria-expanded={full ? over : !shut}
+            onClick={() => (full ? setOver(!over) : setShut(!shut))}>☰</button>
           <div className="tabs" role="navigation" aria-label="Parts of the page">
             <a id="to-chat" href={places.current.chat} aria-current={tab === "chat" ? "page" : undefined}>Chat</a>
             <a id="to-papers" href={places.current.papers} aria-current={tab === "papers" ? "page" : undefined}>Papers</a>
             {withTopics && <a id="to-topics" href={places.current.topics} aria-current={tab === "topics" ? "page" : undefined}>Topics</a>}
+            {withTopics && <a id="to-graph" href={places.current.graph} aria-current={tab === "graph" ? "page" : undefined}>Graph</a>}
           </div>
-          <strong id="name">{tab !== "chat" ? "" : chat ? title(chat) : "New question"}</strong>
+          {opened.length > 0
+            ? <PaperTabs opened={opened} current={paper} names={names} close={closePaper} />
+            : <strong id="name">{tab !== "chat" ? "" : chat ? title(chat) : "New question"}</strong>}
           {settings.test_mode && <span id="test">Test mode</span>}
         </header>
         <div id="talk" tabIndex={-1} ref={talk} hidden={tab !== "chat"}>
@@ -416,25 +434,31 @@ function Chat({ settings }: { settings: Session }) {
         </form>
         <div id="papers" tabIndex={-1} hidden={tab !== "papers"}>
           {library ? (
-            <Papers {...library} filters={settings.filters} place={place} open={(d) => void openPaper("papers", d)}
-              current={idOf(papers.papers)} />
+            <Papers {...library} filters={settings.filters} place={place} />
           ) : tab === "papers" && <div className="wrap"><p>Loading …</p></div>}
         </div>
         {withTopics && (
           <div id="topics" tabIndex={-1} hidden={tab !== "topics"}>
             {library && topics ? (
               <Topics topics={topics} field={settings.topics!} collections={library.collections} filters={settings.filters}
-                place={topicPlace} shown={tab === "topics"} open={(d) => void openPaper("topics", d)} current={idOf(papers.topics)} />
+                place={topicPlace} />
             ) : tab === "topics" && <div className="wrap"><p>Loading …</p></div>}
           </div>
         )}
+        {withTopics && drawn.current && (
+          <div id="graph" tabIndex={-1} hidden={tab !== "graph"}>
+            {library && topics ? (
+              <TopicGraph topics={topics} field={settings.topics!} collections={library.collections} filters={settings.filters}
+                place={graphPlace} shown={tab === "graph"} />
+            ) : <div className="wrap"><p>Loading …</p></div>}
+          </div>
+        )}
+        {opened.map((hash) => {
+          const key = keyOf(paperPlace(hash)!);
+          return <Paper key={key} hash={hash} settings={settings} say={say} hidden={key !== paper} named={named} />;
+        })}
       </main>
       {shown && <SourcePanel key={`c${shown.key}`} shown={shown} settings={settings} close={close} say={say} hidden={tab !== "chat"} />}
-      {(["papers", "topics"] as const).map((of) => {
-        const paper = papers[of];
-        return paper && <SourcePanel key={`p${paper.key}`} shown={paper} settings={settings} say={say} hidden={tab !== of}
-          close={() => setPapers((papers) => ({ ...papers, [of]: null }))} />;
-      })}
       {keys && <Tokens close={closeKeys} confirm={dialog} failed={failed} />}
       {question && <Dialog question={question} />}
       <div id="toast" role="status" hidden={!toast}>{toast?.text}</div>

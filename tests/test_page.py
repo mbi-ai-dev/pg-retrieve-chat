@@ -257,8 +257,9 @@ def test_filters_are_in_the_address(page: Page, services: Services) -> None:
 def test_opening_papers(page: Page) -> None:
     page.click("#to-papers")
     page.click("#nav .folders >> text=papers")
-    page.click(".docs button >> nth=1")
-    panel = page.locator(".side:visible")
+    page.click(".docs a >> nth=1")
+    panel = page.locator("main .side:visible")
+    expect(page.locator("#nav")).to_be_hidden()
     expect(panel.locator("h2")).to_have_text("The record of d2")
     expect(panel.locator(".page")).to_have_text("Page 1 of 4")
     expect(panel.locator(".doc")).to_contain_text("This is page 1.")
@@ -266,12 +267,70 @@ def test_opening_papers(page: Page) -> None:
     expect(panel.locator(".tab-pdf")).to_be_enabled()
     original = panel.locator(".original")
     expect(original).to_have_attribute("href", "https://papers.example.org/pdf/d2#page=1")
+    page.click("#menu")
     page.click("#nav .folders >> text=wiki")
-    page.click(".docs button")
+    page.click(".docs a")
     expect(panel.locator(".page")).to_have_text("Whole text")
     expect(panel.locator(".doc")).to_contain_text("All of it.")
-    page.keyboard.press("Escape")
-    expect(panel).to_have_count(0)
+    expect(page.locator("#opened li")).to_have_count(2)
+
+
+def test_papers_in_tabs(page: Page) -> None:
+    tabs, panel = page.locator("#opened li"), page.locator("main .side:visible")
+    ask(page)
+    page.click(".a .c")
+    beside = page.locator("aside.side")
+    beside.locator(".forward").click()
+    expect(beside.locator(".page")).to_have_text("Page 4")
+    beside.get_by_label("Open in a tab").click()
+    expect(tabs).to_have_count(1)
+    expect(panel.locator(".page")).to_contain_text("Page 4")
+    expect(beside).to_be_hidden()
+
+    page.click("#to-papers")
+    page.click("#nav .folders >> text=papers")
+    for nth in (1, 2, 1):  # the last is open already
+        page.click(f".docs a >> nth={nth}")
+        expect(panel.locator(".page")).to_have_text("Page 1 of 4")
+        page.click("#to-papers")
+    expect(tabs).to_have_count(3)
+    tabs.nth(1).locator("a").click()
+    panel.locator(".forward").click()
+    expect(panel.locator(".page")).to_have_text("Page 2 of 4")
+    expect(panel.locator(".doc")).to_contain_text("This is page 2.")
+    tabs.nth(2).locator("a").click()
+    expect(panel.locator(".page")).to_have_text("Page 1 of 4")
+    page.go_back()
+    expect(panel.locator(".page")).to_have_text("Page 2 of 4")
+    assert page.url.endswith("?page=2")
+
+    page.reload()
+    expect(tabs).to_have_count(3)
+    expect(panel.locator(".page")).to_have_text("Page 2 of 4")
+    expect(tabs.nth(2)).to_contain_text(
+        "The record of"
+    )  # the title, also where it was not shown yet
+    kept = page.evaluate("JSON.stringify(sessionStorage)")
+    assert "#/paper/" in kept
+    assert "record" not in kept
+
+    tabs.nth(1).get_by_role(
+        "button"
+    ).click()  # to the next, then the one before, then where one was
+    expect(tabs).to_have_count(2)
+    expect(tabs.nth(1)).to_have_class("on")
+    tabs.nth(0).locator("a").click(button="middle")
+    expect(tabs).to_have_count(1)
+    page.click("#to-papers")
+    tabs.locator("a").click()
+    tabs.get_by_role("button").click()
+    expect(tabs).to_have_count(0)
+    expect(page.locator("#papers")).to_be_visible()
+    refused = {"error": "not_found", "message": "There is no such document."}
+    page.route("**/chat/documents/papers/secret/x", lambda r: r.fulfill(status=404, json=refused))
+    page.goto(page.url.split("#")[0] + "#/paper/papers/secret/x")
+    expect(page.locator("main .doc .failed")).to_be_visible()
+    expect(tabs).to_have_text(["x\u2715"])
 
 
 def test_tabs_keep_their_place(page: Page, services: Services) -> None:
@@ -308,8 +367,9 @@ def test_papers_on_a_phone(page: Page) -> None:
     page.click("#menu")
     page.click("#nav .folders >> text=wiki")
     expect(page.locator("#nav")).to_be_hidden()
-    page.click(".docs button")
+    page.click(".docs a")
     expect(page.locator(".side:visible .doc")).to_contain_text("All of it.")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 360
 
 
 def test_commands(page: Page, services: Services) -> None:

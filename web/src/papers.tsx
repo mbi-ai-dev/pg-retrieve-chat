@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Title } from "./answer";
 import * as api from "./api";
 import type { Collection, Filter, Listed } from "./api";
-import { papersHash, type PapersPlace } from "./place";
+import { paperHash, papersHash, type PapersPlace } from "./place";
 import { Tree, type Node } from "./tree";
 
 export interface Folder { name: string; path: string; documents: number; children: Folder[] }
@@ -56,9 +56,8 @@ export function Folders({ root, place, chosen }: { root: Folder; place: PapersPl
 
 interface Found { documents: Listed[]; next: string | null }
 
-export function Papers({ root, collections, filters, place, open, current }: {
+export function Papers({ root, collections, filters, place }: {
   root: Folder; collections: Collection[]; filters: Filter[]; place: PapersPlace;
-  open: (document: Listed) => void; current: string | null;
 }) {
   const { folder, wanted } = place;
   const steps = folder ? folder.split("/") : [];
@@ -84,16 +83,15 @@ export function Papers({ root, collections, filters, place, open, current }: {
         </ul>
       )}
       <Documents within={folder ? { folder } : {}} collections={inside} filters={filters} wanted={wanted}
-        address={(wanted) => papersHash({ folder, wanted })} open={open} current={current} />
+        address={(wanted) => papersHash({ folder, wanted })} />
     </div>
   );
 }
 
 /** The documents of a folder or of a topic, with filters and order. */
-export function Documents({ within, collections, filters, wanted, address, open, current }: {
+export function Documents({ within, collections, filters, wanted, address }: {
   within: { folder?: string; topic?: string }; collections: Collection[]; filters: Filter[];
   wanted: Record<string, string>; address: (wanted: Record<string, string>) => string;
-  open: (document: Listed) => void; current: string | null;
 }) {
   const place = JSON.stringify(within);
   const key = JSON.stringify([within, Object.entries(wanted).filter(([, v]) => v)]);
@@ -162,18 +160,15 @@ export function Documents({ within, collections, filters, wanted, address, open,
               : "There are no papers here."}</p>
           )}
           <ul className="docs" aria-busy={found?.key !== key}>
-            {result.documents.map((d) => {
-              const id = `${d.collection}/${d.doc_id}`;
-              return (
-                <li key={id}>
-                  <button type="button" className={id === current ? "on" : ""} onClick={() => open(d)}>
+            {result.documents.map((d) => (
+                <li key={`${d.collection}/${d.doc_id}`}>
+                  <a href={paperHash(d)}>
                     <b><Title text={d.title || d.doc_id} /></b>
                     {d.summary && <span>{d.summary}</span>}
                     <small>{[...details(d), d.collection === within.folder ? "" : d.collection].filter(Boolean).join(" · ")}</small>
-                  </button>
+                  </a>
                 </li>
-              );
-            })}
+            ))}
           </ul>
           {result.next && (
             <button type="button" className="act" disabled={busy || found?.key !== key} onClick={() => void load(result.next ?? undefined)}>Show more</button>

@@ -5,8 +5,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { Title } from "./answer";
 import * as api from "./api";
 import type { Session, Source } from "./api";
+import { paperHash } from "./place";
 import { render } from "./render";
-import { CopySign } from "./signs";
+import { CopySign, TabSign } from "./signs";
 
 const VIEW = "pg-retrieve-chat.view";
 
@@ -41,8 +42,12 @@ function savedView(): "text" | "pdf" {
 }
 
 /** Shows one source. Give it a new `key` for each `shown`, so that it starts at the cited page. */
-export function SourcePanel({ shown, settings, close, say, hidden }: {
-  shown: Shown; settings: Session; close: () => void; say: (text: string) => void; hidden: boolean;
+export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
+  shown: Shown; settings: Session; say: (text: string) => void; hidden: boolean;
+  /** Without it the source has a tab of its own, which is what gets closed. */
+  close?: () => void;
+  /** Is told the page that is shown. */
+  turned?: (page: number | null) => void;
 }) {
   const { source, sentence } = shown;
   const id = useId(); // each tab of the page can have its own panel
@@ -65,6 +70,9 @@ export function SourcePanel({ shown, settings, close, say, hidden }: {
   const pictures = useCallback((link: string) => api.picture(source.collection, source.doc_id, page, link), [source, page]);
   const figures = settings.pictures && source.server === "core" ? pictures : undefined;
   const asPdf = view === "pdf" && pdf !== null && page !== null;
+  const tell = useRef(turned);
+  tell.current = turned;
+  useEffect(() => tell.current?.(page), [page]);
 
   useEffect(() => {
     let current = true;
@@ -147,12 +155,16 @@ export function SourcePanel({ shown, settings, close, say, hidden }: {
     } catch { say("The browser did not allow copying."); }
   };
 
+  const Box = close ? "aside" : "section";
   return (
-    <aside className="side" aria-label="Source" hidden={hidden}>
+    <Box className="side" aria-label={close ? "Source" : "Paper"} hidden={hidden}>
       <div className="top">
         <div>
           <Title as="h2" text={source.title || source.doc_id} />
-          <button type="button" className="close" aria-label="Close source" onClick={close}>✕</button>
+          {close && source.server === "core" && (
+            <a className="to-tab" href={paperHash({ ...source, page: page ?? 1 })} aria-label="Open in a tab" title="Open in a tab"><TabSign /></a>
+          )}
+          {close && <button type="button" className="close" aria-label="Close source" onClick={close}>✕</button>}
         </div>
         {reference && (
           <p className="reference">
@@ -193,7 +205,7 @@ export function SourcePanel({ shown, settings, close, say, hidden }: {
           <Elsewhere why={content.why} source={{ ...source, url: address }} page={page} settings={settings} />
         )}
       </div>
-    </aside>
+    </Box>
   );
 }
 
@@ -235,25 +247,35 @@ function light(box: HTMLElement, source: Source, sentence: string, from: number)
 
 // PDF -----------------------------------------------------------------------------------
 
-let opened: { url: string; doc: PDFDocumentProxy } | null = null; // turning pages keeps the file
+const files = new Map<string, Promise<PDFDocumentProxy>>(); // turning pages and changing tabs keep the files
+const FILES = 4;
 
 async function openPdf(url: string): Promise<PDFDocumentProxy> {
+  const known = files.get(url);
+  const doc = known ?? loadPdf(url);
+  files.delete(url);
+  files.set(url, doc); // now the last that would go
+  for (const [old, file] of files) {
+    if (files.size <= FILES) break;
+    files.delete(old);
+    file.then((f) => f.loadingTask.destroy()).catch(() => {});
+  }
+  doc.catch(() => { if (files.get(url) === doc) files.delete(url); }); // to be tried again
+  return doc;
+}
+
+async function loadPdf(url: string): Promise<PDFDocumentProxy> {
   const lib = await import("pdfjs-dist");
   lib.GlobalWorkerOptions.workerSrc = workerUrl;
-  if (opened?.url === url) return opened.doc;
-  void opened?.doc.loadingTask.destroy();
-  opened = null;
   // Scanned pages and bitmap fonts need the image decoders. The content security policy
   // allows no WebAssembly, so PDF.js gets its JavaScript versions of them.
   const decoders = { useWasm: false, wasmUrl: `${import.meta.env.BASE_URL}wasm/` };
-  const doc = await lib.getDocument({ url, enableXfa: false, ...decoders }).promise;
-  opened = { url, doc };
-  return doc;
+  return lib.getDocument({ url, enableXfa: false, ...decoders }).promise;
 }
 
 async function pdfPage(doc: PDFDocumentProxy, number: number, room: number): Promise<HTMLCanvasElement> {
   const page = await doc.getPage(number);
-  const width = Math.max(room - 32, 280);
+  const width = Math.min(Math.max(room - 32, 280), 1000);
   const scale = width / page.getViewport({ scale: 1 }).width;
   const dense = Math.min(window.devicePixelRatio || 1, 2);
   const viewport = page.getViewport({ scale: scale * dense });

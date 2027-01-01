@@ -56,15 +56,28 @@ browser ──── chat server ────► agent ────► core
 **Later:** feedback on answers, export, asking a
 question again in a changed form, further languages for the page itself.
 
-**Tabs** (wished for 2027-01-01): **Chat**, **Papers** (3.3) and **Topics** (3.2),
-at the top of the page.
+**Tabs** (wished for 2027-01-01): **Chat**, **Papers** (3.3), **Topics** and **Graph** (3.2),
+at the top of the page, and after them a tab for each open paper.
 
-- The list of conversations belongs to the Chat tab; in Papers the folders are in its place. The source
-  panel (3.1) opens beside each tab.
+- The list of conversations belongs to the Chat tab; in Papers the folders are in its place, in Topics the
+  tree. Graph and the papers have the whole page; there the left side is closed, and ☰ opens it above them.
 - Each tab has its own address after the `#`, so that the back button and bookmarks work. Who is not
   signed in arrives in the Chat tab after signing in, since the sign-in service does not get that part.
 - Changing the tab does not stop an answer that is being written, and each tab keeps its place.
-- Topics appears only when the deployment provides topics.
+- Topics and Graph appear only when the deployment provides topics.
+
+**Papers in tabs** (wished for 2027-01-01), as in a web browser:
+
+- A paper selected in Papers, Topics or Graph opens in a tab of its own, over the whole page, with the same
+  views as the source panel (3.1). One that is open already is not opened twice. Each tab has a button to
+  close it, and keeps its page while another is shown.
+- **A source in the chat** still opens beside the answer, to compare the two. A button in the panel
+  opens it in a tab, at the same page.
+- A paper has an address with its collection, id and page, so the back button, a bookmark and opening it in
+  another tab of the browser work. Who may not read it sees only that there is no such paper.
+- Closing the shown one leads to its neighbour, or from the last one to the tab that was used before.
+- The open papers come back when the page is loaded again. For this the browser keeps their addresses, no
+  titles or texts, in the storage of that browser tab, until signing out.
 
 **Commands** (decided 2027-01-01). A question that starts with `/`
 is a command. The page carries it out itself; it never goes to the agent or the model.
@@ -72,8 +85,8 @@ is a command. The page carries it out itself; it never goes to the agent or the 
 | Command | What it does |
 |---|---|
 | `/papers [words]` | open Papers, with the words as title filter |
-| `/topics [name]` | open Topics as a tree, with the name as search; only with topics |
-| `/graph` | open Topics as a graph; only with topics |
+| `/topics [name]` | open Topics, with the name as search; only with topics |
+| `/graph` | open Graph; only with topics |
 | `/new` | start a new conversation |
 | `/tokens` | open the personal tokens (7) |
 | `/help` | list the commands |
@@ -178,9 +191,9 @@ Wished for by the user (2026-12-24): find documents without a question.
 
 - **A tree of topics,** opened level by level, with a search for topic names. A document can
   belong to several topics.
-- **A topic page:** a short description, subtopics and documents. A document opens in the source
-  panel (3.1).
-- **A graph of the topics** (wished for 2026-12-31) as a second view of the same page: areas,
+- **A topic page:** a short description, subtopics and documents. A document opens in a
+  tab of its own (3).
+- **A graph of the topics** (wished for 2026-12-31), since 2027-01-01 a tab of its own over the whole page: areas,
   topics and subtopics as nodes, joined by the tree and by links between related topics.
   Selecting a node opens its topic page beside the graph. The view can be moved and enlarged, and
   the topic search marks its hits. Documents are not nodes.
@@ -263,7 +276,7 @@ taxonomy and comes before the topic browser, which uses the same list on its top
   bookmark or passed on; the reader sees only what they may read themselves.
 - **Order** by title, or by a configured filter field that the core can sort by (`int`, `date`,
   `keyword`), such as the year.
-- **Selecting a document** opens it in the source panel (3.1) at its first page. There is no cited
+- **Selecting a document** opens it in a tab of its own (3) at its first page. There is no cited
   statement, so nothing is highlighted. A document without page data is shown as its whole text.
 - **Its web address** is made by the server from the document's `source` with the templates in
   `documents.links`, which are those of the agent's `citations.links` (`{url}` unless configured).
