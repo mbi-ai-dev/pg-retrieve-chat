@@ -168,11 +168,13 @@ def test_latex_of_common_packages(page: Page, services: Services) -> None:
         r"$\gdef\mbox#1{\undefined}$",  # stays in its own formula
         r"$\mbox{last}$",
     ]
-    services.text = "\n\n".join(formulas) + "\n\nIt is 1.7 $\\pm$1.1 for $\\eta $ and $5-$6 [s1]."
+    services.text = (
+        "\n\n".join(formulas) + "\n\nIt is 1.7 $\\pm$1.1 for $\\eta $ and $ 2\\pi $ and $5-$6 [s1]."
+    )
     ask(page)
     expect(page.locator(".act")).to_be_visible()
     text = page.locator(".a .md")
-    expect(text.locator(".katex")).to_have_count(len(formulas) + 2)
+    expect(text.locator(".katex")).to_have_count(len(formulas) + 3)
     expect(text.locator(".katex-error")).to_have_count(0)
     # an unknown command alone is shown in red and does not count as an error
     expect(
@@ -192,6 +194,10 @@ def test_a_lost_connection_is_said(page: Page) -> None:
 
 def test_stopping(page: Page, services: Services) -> None:
     ask(page, "slow")
+    for _ in range(50):  # before it arrived there is nothing to stop
+        if any(path == "/v1/responses" for _, path, _ in services.calls):
+            break
+        page.wait_for_timeout(100)
     page.click("#go >> text=Stop")
     expect(page.locator(".a")).to_contain_text("Stopped.")
     assert services.left.wait(5)

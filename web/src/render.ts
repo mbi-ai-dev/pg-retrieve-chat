@@ -23,7 +23,7 @@ function formula(source: string, at: number) {
     const tex = source.slice(from, end);
     if (!tex.trim()) continue;
     // "costs $5 and $6" and "$5-$6" are not formulas, but "1.7 $\pm$1.1" and "$\eta $" are
-    if (open === "$" && (/\n\s*\n/.test(tex) || (/^\s|\s$/.test(tex) && !/^\s*\\[a-zA-Z]/.test(tex))
+    if (open === "$" && (/\n\s*\n/.test(tex) || (/^\s|\s$/.test(tex) && !/\\[a-zA-Z]/.test(tex))
       || (/\d/.test(source[end + 1] || "") && !/[\\^_]/.test(tex)))) continue;
     return { tex, block, end: end + close.length };
   }
