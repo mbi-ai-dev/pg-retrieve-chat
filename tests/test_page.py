@@ -242,7 +242,7 @@ def test_filters_are_in_the_address(page: Page, services: Services) -> None:
     page.select_option(".filters >> text=Kind", "note")
     page.select_option(".filters >> text=Order", "-year")
     expect(page.locator(".active button")).to_have_count(3)
-    page.wait_for_function("location.hash.includes('sort=-year')")
+    page.wait_for_function("() => location.hash.includes('sort=-year')")
     page.wait_for_timeout(200)
     asked = [c[2] for c in services.calls if c[1] == "/v1/documents:list"][-1]
     wanted = {"title": "paper 2", "year": {"from": 1990}, "kind": "note"}
@@ -451,7 +451,7 @@ def test_name_and_logo_of_an_instance(browser: Browser, services: Services, tmp_
         expect(page).to_have_title("WIDGETS")
         expect(page.locator("#subtitle")).to_have_text("Maps for <b>all</b>")
         expect(page.locator("#logo")).to_be_visible()
-        page.wait_for_function("document.getElementById('logo').naturalWidth === 40")
+        page.wait_for_function("() => document.getElementById('logo').naturalWidth === 40")
         side = "getComputedStyle(document.getElementById('nav')).backgroundColor"
         assert page.evaluate(side) == "rgb(39, 100, 155)"
         icon = page.request.get(f"{url}/static/brand/icon")
