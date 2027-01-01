@@ -131,6 +131,7 @@ def test_web_addresses() -> None:
     "path",
     [
         "/chat/me/tokens",
+        "/chat/tokens",
         "/v1/models",
         "/chat/conversations/a.b/items",
         "/chat/conversations/..%2f..%2fme/items",

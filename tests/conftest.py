@@ -37,6 +37,14 @@ class Services:
     text: str = "The mass is 12.4 kg [s1]."
     items: list[Any] = field(default_factory=list)
     chats: list[Any] = field(default_factory=list)
+    personal: list[Any] = field(
+        default_factory=lambda: [
+            personal(1, "Laptop", last_used_at="2026-12-31T10:00:00+00:00"),
+            personal(2, "Old", expires_at="2020-01-01T00:00:00+00:00"),
+            personal(3, "Revoked", revoked_at="2026-12-01T00:00:00+00:00"),
+            personal(4, "From the <b>CLI</b>", role_ceiling=None),
+        ]
+    )
     collections: list[Any] = field(
         default_factory=lambda: [
             collection("papers/widgets", 3),
@@ -63,6 +71,8 @@ class Services:
                 return {"data": [{"id": "widgets"}]}
             if path == "v1/collections":
                 return {"collections": self.collections}
+            if path.startswith("v1/me/tokens"):
+                return self.token_call(request.method, path, body)
             if path == "v1/documents:list":
                 return self.listed(body)
             if "documents/" in path and "pages" not in request.query_params:
@@ -76,6 +86,20 @@ class Services:
             return {"path": path, "query": dict(request.query_params)}
 
         return app
+
+    def token_call(self, method: str, path: str, body: Any) -> Any:
+        if method == "GET":
+            return {"tokens": self.personal}
+        if method == "DELETE":
+            number = int(path.rsplit("/", 1)[1])
+            self.personal = [t for t in self.personal if t["id"] != number]
+            return Response(status_code=204)
+        if body["expires_in_days"] > 180:
+            message = "expiry must be between 1 and 180 days"
+            return JSONResponse({"error": "invalid", "message": message}, 422)
+        new = personal(7, body["label"], role_ceiling=body["role_ceiling"])
+        self.personal.append(new)
+        return JSONResponse({**new, "token": "pgr_new-secret"}, 201)
 
     def listed(self, body: Any) -> Any:
         """Documents in pages of 50; the title filter and the collections count, as in the core."""
@@ -122,6 +146,15 @@ def collection(name: str, documents: int, fields: dict[str, str] | None = None) 
         "documents": documents,
         "fields": {n: {"type": t} for n, t in types.items()},
     }
+
+
+def personal(number: int, label: str, **more: Any) -> dict[str, Any]:
+    token = {
+        "id": number, "label": label, "created_at": "2026-12-01T00:00:00+00:00",
+        "expires_at": "2999-01-01T00:00:00+00:00", "last_used_at": None, "role_ceiling": "read",
+        "collection_pattern": None, "revoked_at": None,
+    }  # fmt: skip
+    return token | more
 
 
 def record_of(path: str) -> Any:

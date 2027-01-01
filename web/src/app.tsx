@@ -3,10 +3,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Answer, Turn } from "./answer";
 import * as api from "./api";
 import type { Conversation, Listed, Session } from "./api";
+import { exact, isCommand, offered, type Command } from "./commands";
 import { Dialog, type Question } from "./dialog";
 import { Folders, Papers, useCollections } from "./papers";
-import { papersPlace, tabOf, useHash } from "./place";
+import { papersHash, papersPlace, tabOf, useHash } from "./place";
 import { SourcePanel, type Shown } from "./source";
+import { Tokens } from "./tokens";
 
 const DRAFT = "pg-retrieve-chat.draft";
 const ENDS = ["response.completed", "response.incomplete", "response.failed"];
@@ -61,6 +63,10 @@ function Chat({ settings }: { settings: Session }) {
   const library = useCollections(tab === "papers");
   const [paper, setPaper] = useState<(Shown & { key: number }) | null>(null);
 
+  const [keys, setKeys] = useState(false); // the window for personal tokens
+  const [picked, setPicked] = useState(0); // in the list of commands
+  const [hushed, setHushed] = useState(false); // the list was closed with Escape
+
   const now = useRef({ view: 0, current: null as string | null, text: "", control: null as AbortController | null, asking: false });
   const talk = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -106,6 +112,13 @@ function Chat({ settings }: { settings: Session }) {
     }
     now.current.asking = false;
   }, [dialog]);
+
+  const closeKeys = useCallback(() => setKeys(false), []);
+  const failed = useCallback((error: unknown) => {
+    if (!(error instanceof api.CallError) || error.code !== "signed_out") return false;
+    void signInAgain();
+    return true;
+  }, [signInAgain]);
 
   const signOut = async () => {
     stop();
@@ -209,6 +222,44 @@ function Chat({ settings }: { settings: Session }) {
     }
   };
 
+  // commands ------------------------------------------------------------------------------
+
+  const commands: Command[] = [
+    { name: "papers", words: "words", about: "Look through the papers, by words in the title",
+      run: (words) => { location.hash = words ? papersHash({ folder: "", wanted: { title: words } }) : places.current.papers; } },
+    { name: "new", about: "Start a new conversation", run: fresh },
+    ...(settings.test_mode ? [] : [{ name: "tokens", about: "Make or revoke tokens for other programs", run: () => setKeys(true) }]),
+    { name: "help", about: "Show the commands", run: () => write("/") },
+  ];
+  const offers = hushed ? [] : offered(text, commands);
+  const at = Math.min(picked, offers.length - 1);
+
+  const write = (next: string) => {
+    setText(next);
+    setPicked(0);
+    setHushed(false);
+  };
+  const command = (chosen?: Command) => {
+    const found = exact(text, commands) ?? (chosen && { command: chosen, words: "" });
+    if (!found) {
+      say(`There is no command “${text.trim().split(/\s/)[0]}”. To ask it as a question, put a space before it.`);
+      return;
+    }
+    write("");
+    found.command.run(found.words);
+  };
+  /** Keys that belong to the list of commands; true when one was used. */
+  const inList = (key: string): boolean => {
+    const chosen = offers[at];
+    if (!chosen) return false;
+    if (key === "ArrowDown") setPicked((at + 1) % offers.length);
+    else if (key === "ArrowUp") setPicked((at + offers.length - 1) % offers.length);
+    else if (key === "Escape") setHushed(true);
+    else if (key === "Tab" && !/\s/.test(text)) write(`/${chosen.name}${chosen.words ? " " : ""}`);
+    else return false;
+    return true;
+  };
+
   // the page ------------------------------------------------------------------------------
 
   useEffect(() => {
@@ -284,6 +335,7 @@ function Chat({ settings }: { settings: Session }) {
         </div>
         {!settings.test_mode && (
           <div id="user"><span id="user-name">{settings.name}</span>
+            <button type="button" id="to-tokens" onClick={() => setKeys(true)}>Tokens</button>
             <button type="button" id="sign-out" onClick={() => void signOut()}>Sign out</button></div>
         )}
       </nav>
@@ -308,15 +360,36 @@ function Chat({ settings }: { settings: Session }) {
         <form id="form" ref={form} hidden={tab !== "chat"} onSubmit={(e) => {
           e.preventDefault();
           if (running) stop();
+          else if (isCommand(text)) command(offers[at]);
           else if (text.trim()) void ask(text.trim());
         }}>
+          {offers.length > 0 && (
+            <ul id="commands" role="listbox" aria-label="Commands">
+              {offers.map((c, i) => (
+                <li key={c.name} id={`command-${c.name}`} role="option" aria-selected={i === at}
+                  onMouseDown={(e) => e.preventDefault()} onClick={() => {
+                    if (c.words && !exact(text, commands)?.words) write(`/${c.name} `);
+                    else command(c);
+                  }}>
+                  <b>/{c.name}{c.words && <i> [{c.words}]</i>}</b><span>{c.about}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="wrap">
-            <textarea id="ask" rows={1} aria-label="Your question" placeholder="Ask a question" ref={input}
-              value={text} onChange={(e) => setText(e.target.value)}
+            <textarea id="ask" rows={1} aria-label="Your question" placeholder="Ask a question, or type / for commands" ref={input}
+              aria-controls="commands" aria-autocomplete="list" aria-activedescendant={offers[at] && `command-${offers[at].name}`}
+              value={text} onChange={(e) => write(e.target.value)}
               onKeyDown={(e) => {
+                if (!e.nativeEvent.isComposing && !e.shiftKey && inList(e.key)) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  return;
+                }
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                 e.preventDefault();
-                if (!running) form.current?.requestSubmit();
+                if (isCommand(text)) command(offers[at]);
+                else if (!running) form.current?.requestSubmit();
               }} />
             <button className="go" id="go">{running ? "Stop" : "Ask"}</button>
           </div>
@@ -331,6 +404,7 @@ function Chat({ settings }: { settings: Session }) {
       </main>
       {shown && <SourcePanel key={`c${shown.key}`} shown={shown} settings={settings} close={close} hidden={tab !== "chat"} />}
       {paper && <SourcePanel key={`p${paper.key}`} shown={paper} settings={settings} close={() => setPaper(null)} hidden={tab !== "papers"} />}
+      {keys && <Tokens close={closeKeys} confirm={dialog} failed={failed} />}
       {question && <Dialog question={question} />}
       <div id="toast" role="status" hidden={!toast}>{toast?.text}</div>
     </div>

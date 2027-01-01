@@ -10,6 +10,7 @@ import re
 import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlsplit
@@ -50,6 +51,13 @@ class Ask(BaseModel):
     model: str = Field(max_length=200)
     input: str = Field(min_length=1, max_length=100_000)
     conversation: str | None = Field(None, pattern=ID)
+
+
+class NewToken(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: str = Field(min_length=1, max_length=100)
+    days: int = Field(ge=1, le=10_000)
+    """The core has the limit that counts."""
 
 
 class Rename(BaseModel):
@@ -124,6 +132,8 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
         response = _refused(request) or await call_next(request)
         for name, value in security.items():
             response.headers[name] = value
+        if request.url.path.startswith("/chat/tokens"):
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     def _refused(request: Request) -> Response | None:
@@ -362,7 +372,49 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
             )
         )
 
+    if not test:  # there everybody shares one token
+        _add_tokens(app, bearer)
+
     return app
+
+
+def _add_tokens(app: FastAPI, bearer: Callable[[Request], Awaitable[dict[str, str]]]) -> None:
+    """Personal tokens for other clients (docs/spec.md 7). The core keeps them."""
+
+    @app.get("/chat/tokens")
+    async def tokens(request: Request) -> Response:
+        found = await request.app.state.core.get("/v1/me/tokens", headers=await bearer(request))
+        if found.status_code != 200:
+            return relay(found)
+        now = datetime.now(UTC)
+        return JSONResponse(
+            {
+                "tokens": [
+                    {k: t[k] for k in ("id", "label", "created_at", "expires_at", "last_used_at")}
+                    | {"read_only": t["role_ceiling"] == "read"}
+                    for t in found.json()["tokens"]
+                    if not t["revoked_at"] and datetime.fromisoformat(t["expires_at"]) > now
+                ]
+            }
+        )
+
+    @app.post("/chat/tokens")
+    async def create(request: Request, body: NewToken) -> Response:
+        wanted = {"label": body.label, "expires_in_days": body.days, "role_ceiling": "read"}
+        made = await request.app.state.core.post(
+            "/v1/me/tokens", json=wanted, headers=await bearer(request)
+        )
+        if made.status_code != 201:
+            return relay(made)
+        return JSONResponse(
+            {k: made.json()[k] for k in ("id", "label", "expires_at", "token")}, 201
+        )
+
+    @app.delete("/chat/tokens/{token}")
+    async def revoke(request: Request, token: int) -> Response:
+        path = f"/v1/me/tokens/{token}"
+        gone = await request.app.state.core.delete(path, headers=await bearer(request))
+        return Response(status_code=204) if gone.status_code == 204 else relay(gone)
 
 
 def _add_sign_in(app: FastAPI) -> None:

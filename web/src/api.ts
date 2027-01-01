@@ -21,6 +21,9 @@ export interface Listed {
   collection: string; doc_id: string; title: string | null; summary?: string | null;
   fields?: Record<string, string | number | (string | number)[] | null>;
 }
+export interface Token {
+  id: number; label: string; created_at: string; expires_at: string; last_used_at: string | null; read_only: boolean;
+}
 /** A document that no citation points to. */
 interface About {
   collection: string; doc_id: string; title: string | null; version: string | null; rights: string | null;
@@ -111,6 +114,11 @@ export const collections = async () =>
 export const documents = (wanted: Record<string, string>) =>
   json<{ documents: Listed[]; next: string | null }>("GET", `/chat/documents?${new URLSearchParams(wanted)}`);
 export const about = (collection: string, doc: string) => json<About>("GET", documentPath(collection, doc));
+
+export const tokens = async () => (await json<{ tokens: Token[] }>("GET", "/chat/tokens")).tokens;
+export const createToken = (label: string, days: number) =>
+  json<{ token: string }>("POST", "/chat/tokens", { label, days });
+export const revokeToken = (id: number) => call("DELETE", `/chat/tokens/${id}`);
 
 export async function items(id: string): Promise<Item[]> {
   const all: Item[] = [];
