@@ -153,7 +153,8 @@ the tree.
   {"id": "energy", "title": "Energy"},
   {"id": "storage", "parent": "energy", "title": "Storage",
    "description": "Batteries and heat stores", "related": ["salts"],
-   "page": {"collection": "library/wiki", "doc_id": "topics.storage"}}
+   "page": {"collection": "library/wiki", "doc_id": "topics.storage"}},
+  {"id": "salts", "title": "Salts"}
 ]}
 ```
 
@@ -185,9 +186,10 @@ taxonomy and comes before the topic browser, which uses the same list on its top
   statement, so nothing is highlighted.
 - **Finding by content** stays with the question to the assistant. The title filter says so when it
   finds nothing.
-- **Values to choose from** (proposed) are written in the configuration (`documents.filters`: field,
+- **Values to choose from** (decided 2027-01-01) are written in the configuration (`documents.filters`: field,
   label and values). The core reports only the five most frequent values of a field. Without values
-  the user types one.
+  the user types one. Everybody who can sign in sees the configured values, so a deployment must not
+  put confidential names there.
 
 It needs nothing new from core or agent.
 
@@ -397,8 +399,10 @@ results from connected accounts too, and tools stay read-only.
 14. Decided 2027-01-01: the graph (3.2) uses `d3-force` to place the nodes, with `d3-zoom` and what
     they need, not all of d3, drawn on a canvas. The policy in section 6 does not change.
 15. Decided 2027-01-01: the topics file as in 3.2, and the tree is the first view.
-16. Filter values from the configuration (3.3), or counts per value from the core for what a user may
-    read. The second would also give the topics their numbers, but is a change in the core.
+16. Decided 2027-01-01: filter values come from the configuration (3.3). Counts per value from the
+    core, for what a user may read, would also give the topics their numbers, but are a change in the
+    core. To be looked at again if the lists become too long or change too often to keep by hand, or
+    if users ask for numbers.
 
 **To check with a real sign-in**
 
