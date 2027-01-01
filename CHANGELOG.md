@@ -1,3 +1,10 @@
+## v0.1.0rc7 (2027-01-01)
+
+### Feat
+
+- draw the links between related topics for the selected one only (#18)
+- graph over the whole page, and a tab for each open paper (#17)
+
 ## v0.1.0rc6 (2027-01-01)
 
 ### Feat
