@@ -74,27 +74,27 @@ def test_a_question_an_answer_and_its_source(page: Page) -> None:
     expect(page.locator(".src i")).to_have_text("PDF page 3")
     expect(page.locator(".src .katex")).to_have_count(1)  # the formula in the title
     page.click(".a .c")
-    expect(page.locator("#doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
-    expect(page.locator("#page")).to_have_text("PDF page 3")
-    expect(page.locator("#tab-pdf")).to_be_disabled()  # the link is not a PDF we may load
-    page.click("#forward")
-    expect(page.locator("#doc")).to_contain_text("This is page 4.")
-    page.click("#forward")  # there is no page 5
-    expect(page.locator("#page")).to_have_text("PDF page 4 of 4")
-    expect(page.locator("#forward")).to_be_disabled()
+    expect(page.locator(".side .doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
+    expect(page.locator(".side .page")).to_have_text("PDF page 3")
+    expect(page.locator(".side .tab-pdf")).to_be_disabled()  # the link is not a PDF we may load
+    page.click(".side .forward")
+    expect(page.locator(".side .doc")).to_contain_text("This is page 4.")
+    page.click(".side .forward")  # there is no page 5
+    expect(page.locator(".side .page")).to_have_text("PDF page 4 of 4")
+    expect(page.locator(".side .forward")).to_be_disabled()
 
 
 def test_a_closed_document_offers_ways_to_get_it(page: Page, services: Services) -> None:
     services.text = "The mass is 17.9 kg [s2]."
     ask(page)
     page.click(".a .c")
-    ways = page.locator("#doc .no a")
+    ways = page.locator(".side .doc .no a")
     expect(ways).to_have_count(2)
     assert [w.get_attribute("href") for w in ways.all()] == [
         "https://doi.example.org/10.1/x",
         "https://proxy.example.org/login?url=https://doi.example.org/10.1/x",
     ]
-    expect(page.locator("#doc")).to_contain_text("Look for page 3, section “Results”.")
+    expect(page.locator(".side .doc")).to_contain_text("Look for page 3, section “Results”.")
 
 
 def test_harmful_text_does_nothing(page: Page, services: Services) -> None:
@@ -169,11 +169,115 @@ def test_on_a_phone(page: Page) -> None:
     expect(page.locator(".eg h2")).to_be_visible()
     ask(page)
     page.click(".a .c")
-    expect(page.locator("#doc .lit")).to_be_visible()
+    expect(page.locator(".side .doc .lit")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
     page.keyboard.press("Escape")
     page.click("#menu")
     expect(page.locator("#nav")).to_be_visible()
+
+
+def test_folders_and_papers(page: Page, services: Services) -> None:
+    page.click("#to-papers")
+    folders = page.locator("#nav .folders")
+    expect(folders.locator("a")).to_have_text(["All papers64", "papers63", "wiki1"])
+    expect(page.locator(".docs li")).to_have_count(50)
+    folders.get_by_role("link", name="papers 63").click()
+    expect(folders.locator("a")).to_have_text(
+        ["All papers64", "papers63", "gadgets60", "widgets3", "wiki1"]
+    )
+    page.locator(".inner a", has_text="widgets").click()
+    expect(page.locator(".path")).to_have_text("All papers \u203a papers \u203a widgets")
+    expect(page.locator(".docs li")).to_have_count(3)
+    first = page.locator(".docs li").first
+    expect(first).to_contain_text("<b>Short</b>")  # text of the document stays text
+    expect(first).to_contain_text("1991")
+    expect(first.locator(".katex")).to_have_count(1)
+    page.click(".path >> text=papers >> nth=1")
+    expect(page.locator(".docs li")).to_have_count(50)
+    page.click("text=Show more")
+    expect(page.locator(".docs li")).to_have_count(63)
+    page.go_back()
+    expect(page.locator(".path h2")).to_have_text("widgets")
+
+
+def test_filters_are_in_the_address(page: Page, services: Services) -> None:
+    page.click("#to-papers")
+    page.fill(".filters >> text=Words in the title", "paper 2 ")
+    expect(page.locator(".docs li")).to_have_count(12)  # 2 in both, 20 to 29 in one
+    page.fill(".filters >> text=Year from", "1990")
+    page.select_option(".filters >> text=Kind", "note")
+    page.select_option(".filters >> text=Order", "-year")
+    expect(page.locator(".active button")).to_have_count(3)
+    page.wait_for_function("location.hash.includes('sort=-year')")
+    page.wait_for_timeout(200)
+    asked = [c[2] for c in services.calls if c[1] == "/v1/documents:list"][-1]
+    wanted = {"title": "paper 2", "year": {"from": 1990}, "kind": "note"}
+    assert (asked["filters"], asked["sort"]) == (wanted, "-year")
+    page.reload()
+    expect(page.locator(".active button")).to_have_count(3)
+    page.click("[aria-label='Remove filter Title: paper 2']")
+    expect(page.locator(".active button")).to_have_count(2)
+    expect(page.locator(".filters >> text=Words in the title")).to_have_value("")
+    page.goto(page.url.split("#")[0] + "#/papers/wiki")
+    expect(page.locator(".filters label")).to_have_count(2)  # its documents have only a title
+
+
+def test_opening_papers(page: Page) -> None:
+    page.click("#to-papers")
+    page.click("#nav .folders >> text=papers")
+    page.click(".docs button >> nth=1")
+    panel = page.locator(".side:visible")
+    expect(panel.locator("h2")).to_have_text("The record of d2")
+    expect(panel.locator(".page")).to_have_text("PDF page 1 of 4")
+    expect(panel.locator(".doc")).to_contain_text("This is page 1.")
+    expect(panel.locator(".lit")).to_have_count(0)
+    expect(panel.locator(".tab-pdf")).to_be_enabled()
+    original = panel.locator(".original")
+    expect(original).to_have_attribute("href", "https://papers.example.org/pdf/d2#page=1")
+    page.click("#nav .folders >> text=wiki")
+    page.click(".docs button")
+    expect(panel.locator(".page")).to_have_text("Whole text")
+    expect(panel.locator(".doc")).to_contain_text("All of it.")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_count(0)
+
+
+def test_tabs_keep_their_place(page: Page, services: Services) -> None:
+    ask(page)
+    page.click(".a .c")
+    page.click(".side .forward")
+    expect(page.locator(".side .page")).to_have_text("PDF page 4")
+    ask(page, "slow")
+    expect(page.locator("#go")).to_have_text("Stop")
+    page.fill("#ask", "next")
+    page.click("#to-papers")
+    page.click("#nav .folders >> text=wiki")
+    expect(page.locator(".side:visible")).to_have_count(0)
+    page.click("#to-chat")
+    expect(page.locator(".side:visible .page")).to_have_text("PDF page 4")
+    expect(page.locator("#ask")).to_have_value("next")
+    expect(page.locator("#go")).to_have_text("Stop")
+    assert not services.left.is_set()  # the answer is still being written
+    page.click("#to-papers")
+    expect(page.locator(".path h2")).to_have_text("wiki")
+    page.click("#to-chat")
+    page.click("#go")
+    assert services.left.wait(5)
+
+
+def test_papers_on_a_phone(page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 740})
+    page.reload()
+    page.click("#to-papers")
+    page.click(".inner >> text=papers")
+    page.click(".inner >> text=widgets")
+    expect(page.locator(".docs li")).to_have_count(3)
+    assert page.evaluate("document.documentElement.scrollWidth") <= 360
+    page.click("#menu")
+    page.click("#nav .folders >> text=wiki")
+    expect(page.locator("#nav")).to_be_hidden()
+    page.click(".docs button")
+    expect(page.locator(".side:visible .doc")).to_contain_text("All of it.")
 
 
 def test_name_and_logo_of_an_instance(browser: Browser, services: Services, tmp_path: Path) -> None:
@@ -217,9 +321,9 @@ def test_a_pdf_shows_its_pictures(browser: Browser, chat: str, services: Service
     services.text = "It was scanned [s3]."
     ask(page)
     page.click(".a .c")
-    page.click("#tab-pdf")
-    expect(page.locator("#doc canvas")).to_be_visible()
-    dark = page.locator("#doc canvas").evaluate(
+    page.click(".side .tab-pdf")
+    expect(page.locator(".side .doc canvas")).to_be_visible()
+    dark = page.locator(".side .doc canvas").evaluate(
         """(canvas) => [0.25, 0.75].map((x) => {
             const at = [canvas.width * x, canvas.height / 2];
             return canvas.getContext("2d").getImageData(...at, 1, 1).data[0] < 50;

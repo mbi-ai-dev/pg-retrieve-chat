@@ -1,9 +1,11 @@
 // The page: list of conversations, questions and answers (docs/spec.md 3).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Answer, Turn } from "./answer";
 import * as api from "./api";
-import type { Conversation, Session } from "./api";
+import type { Conversation, Listed, Session } from "./api";
 import { Dialog, type Question } from "./dialog";
+import { Folders, Papers, useCollections } from "./papers";
+import { papersPlace, tabOf, useHash } from "./place";
 import { SourcePanel, type Shown } from "./source";
 
 const DRAFT = "pg-retrieve-chat.draft";
@@ -50,6 +52,15 @@ function Chat({ settings }: { settings: Session }) {
   const [question, setQuestion] = useState<Question | null>(null);
 
   // What running calls need to know as it is now, not as it was when they started.
+  const hash = useHash();
+  const tab = tabOf(hash);
+  const places = useRef({ chat: "#/chat", papers: "#/papers" }); // each tab comes back to its own
+  places.current[tab] = hash || "#/chat";
+  const papersAt = places.current.papers;
+  const place = useMemo(() => papersPlace(papersAt), [papersAt]);
+  const library = useCollections(tab === "papers");
+  const [paper, setPaper] = useState<(Shown & { key: number }) | null>(null);
+
   const now = useRef({ view: 0, current: null as string | null, text: "", control: null as AbortController | null, asking: false });
   const talk = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -61,6 +72,19 @@ function Chat({ settings }: { settings: Session }) {
   const show = useCallback((source: Shown["source"], sentence: string) =>
     setShown({ source, sentence, key: ++opened.current }), []);
   const close = useCallback(() => setShown(null), []);
+  const openPaper = async ({ collection, doc_id }: Listed) => {
+    const key = ++opened.current;
+    const found = await api.about(collection, doc_id);
+    if (key !== opened.current) return; // another one was opened meanwhile
+    setPaper({
+      key, sentence: "", total: found.total_pages, whole: found.text,
+      source: {
+        collection, doc_id, server: "core", title: found.title || doc_id, pages: found.paged ? [1, 1] : null,
+        ...(found.url && { url: found.url }), ...(found.version && { version: found.version }),
+        ...(found.rights && { rights: found.rights }),
+      },
+    });
+  };
   const dialog = useCallback((text: string, ok: string, value?: string) =>
     new Promise<string | null>((done) => setQuestion({
       text, ok, ...(value !== undefined && { value }),
@@ -207,10 +231,12 @@ function Chat({ settings }: { settings: Session }) {
 
   useEffect(() => {
     const click = (e: MouseEvent) => {
-      if (narrow() && e.target instanceof Element && !e.target.closest("nav, dialog, #menu")) setShut(true);
+      if (narrow() && e.target instanceof Element && !e.target.closest("#nav, dialog, #menu")) setShut(true);
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) close();
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (tabOf(location.hash) === "chat") close();
+      else setPaper(null);
     };
     // calls that a click started and nobody waits for
     const rejected = (e: PromiseRejectionEvent) => {
@@ -234,11 +260,12 @@ function Chat({ settings }: { settings: Session }) {
 
   return (
     <div id="app" className={shut ? "shut" : ""}>
-      <nav id="nav" aria-label="Conversations">
+      <nav id="nav" aria-label={tab === "chat" ? "Conversations" : "Folders"}>
         <div id="brand">
           {page.logo && <img id="logo" alt="" src="/static/brand/logo" />}
           <div><h1 id="title">{page.title}</h1><p id="subtitle">{page.subtitle}</p></div>
         </div>
+        <div className="part" hidden={tab !== "chat"}>
         <button type="button" id="new" onClick={fresh}>New question</button>
         <ul id="list">
           {chats.map((c) => (
@@ -251,6 +278,10 @@ function Chat({ settings }: { settings: Session }) {
         </ul>
         {older && <button type="button" id="more" onClick={() => void loadList(chats.at(-1)?.id)}>Show older</button>}
         <small>Only you can see your conversations.</small>
+        </div>
+        <div className="part" hidden={tab !== "papers"}>
+          {library && <Folders root={library.root} place={place} chosen={() => { if (narrow()) setShut(true); }} />}
+        </div>
         {!settings.test_mode && (
           <div id="user"><span id="user-name">{settings.name}</span>
             <button type="button" id="sign-out" onClick={() => void signOut()}>Sign out</button></div>
@@ -258,11 +289,15 @@ function Chat({ settings }: { settings: Session }) {
       </nav>
       <main>
         <header>
-          <button type="button" id="menu" aria-label="Show or hide conversations" onClick={() => setShut(!shut)}>☰</button>
-          <strong id="name">{chat ? title(chat) : "New question"}</strong>
+          <button type="button" id="menu" aria-label="Show or hide the left side" onClick={() => setShut(!shut)}>☰</button>
+          <div className="tabs" role="navigation" aria-label="Parts of the page">
+            <a id="to-chat" href={places.current.chat} aria-current={tab === "chat" ? "page" : undefined}>Chat</a>
+            <a id="to-papers" href={places.current.papers} aria-current={tab === "papers" ? "page" : undefined}>Papers</a>
+          </div>
+          <strong id="name">{tab === "papers" ? "" : chat ? title(chat) : "New question"}</strong>
           {settings.test_mode && <span id="test">Test mode</span>}
         </header>
-        <div id="talk" tabIndex={-1} ref={talk}>
+        <div id="talk" tabIndex={-1} ref={talk} hidden={tab !== "chat"}>
           <div className="wrap" id="log">
             {turns.map((turn) => (
               <div key={turn.id}><div className="q">{turn.question}</div><Answer turn={turn} show={show} say={say} /></div>
@@ -270,7 +305,7 @@ function Chat({ settings }: { settings: Session }) {
             {!turns.length && current === null && <Welcome settings={settings} ask={(q) => void ask(q)} />}
           </div>
         </div>
-        <form id="form" ref={form} onSubmit={(e) => {
+        <form id="form" ref={form} hidden={tab !== "chat"} onSubmit={(e) => {
           e.preventDefault();
           if (running) stop();
           else if (text.trim()) void ask(text.trim());
@@ -287,8 +322,15 @@ function Chat({ settings }: { settings: Session }) {
           </div>
           <p id="notice">{page.notice}</p>
         </form>
+        <div id="papers" tabIndex={-1} hidden={tab !== "papers"}>
+          {library ? (
+            <Papers {...library} filters={settings.filters} place={place} open={(d) => void openPaper(d)}
+              current={paper && `${paper.source.collection}/${paper.source.doc_id}`} />
+          ) : tab === "papers" && <div className="wrap"><p>Loading …</p></div>}
+        </div>
       </main>
-      {shown && <SourcePanel key={shown.key} shown={shown} settings={settings} close={close} />}
+      {shown && <SourcePanel key={`c${shown.key}`} shown={shown} settings={settings} close={close} hidden={tab !== "chat"} />}
+      {paper && <SourcePanel key={`p${paper.key}`} shown={paper} settings={settings} close={() => setPaper(null)} hidden={tab !== "papers"} />}
       {question && <Dialog question={question} />}
       <div id="toast" role="status" hidden={!toast}>{toast?.text}</div>
     </div>

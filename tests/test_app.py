@@ -6,6 +6,8 @@ import httpx2
 import pytest
 from conftest import KEY, Services
 
+from pg_retrieve_chat.app import web_address
+
 
 def test_nothing_without_the_key(chat: str, services: Services) -> None:
     with httpx2.Client(base_url=chat) as c:
@@ -62,6 +64,67 @@ def test_conversations_and_documents(client: httpx2.Client, services: Services) 
         ("GET", "/v1/collections/papers/widgets/documents/alpha", None),
     ]
     assert page["query"] == {"pages": "3"}
+
+
+def test_the_list_of_documents(client: httpx2.Client, services: Services) -> None:
+    found = client.get("/chat/collections").json()["collections"]
+    assert found[0] == {
+        "name": "papers/widgets", "description": "", "documents": 3,
+        "fields": {"title": "text", "year": "int", "kind": "keyword"},
+    }  # fmt: skip
+    wanted = {"folder": "papers", "title": "alpha", "year.from": "1990", "kind": "note"}
+    listed = client.get("/chat/documents", params={**wanted, "sort": "-year"}).json()
+    assert services.calls[-1] == (
+        "POST",
+        "/v1/documents:list",
+        {
+            "limit": 50, "sort": "-year", "collections": ["papers/widgets", "papers/gadgets"],
+            "filters": {"title": "alpha", "year": {"from": 1990}, "kind": "note"},
+        },
+    )  # fmt: skip
+    assert (len(listed["documents"]), listed["next"]) == (50, "50")
+    client.get("/chat/documents", params={"cursor": "50"})
+    assert services.calls[-1][2] == {"limit": 50, "sort": "title", "filters": {}, "cursor": "50"}
+
+
+@pytest.mark.parametrize(
+    ("query", "status"),
+    [
+        ("folder=paper", 404),  # the beginning of a name is not a folder
+        ("folder=papers/*", 404),
+        ("authors=Curie", 422),
+        ("year.any=1", 422),
+        ("year=1990&year.from=1", 422),
+        ("kind=a&kind=b", 422),
+        ("title=", 422),
+        ("sort=rights", 422),
+        ("limit=1000", 422),
+    ],
+)
+def test_lists_that_are_refused(
+    client: httpx2.Client, services: Services, query: str, status: int
+) -> None:
+    assert client.get(f"/chat/documents?{query}").status_code == status
+    assert not [c for c in services.calls if c[0] == "POST"]
+
+
+def test_opening_a_document_from_the_list(client: httpx2.Client) -> None:
+    assert client.get("/chat/documents/papers/widgets/alpha").json() == {
+        "collection": "papers/widgets", "doc_id": "alpha", "title": "The record of alpha",
+        "version": "v1", "rights": None, "url": "https://papers.example.org/pdf/alpha",
+        "total_pages": 4, "paged": True, "text": None,
+    }  # fmt: skip
+    whole = client.get("/chat/documents/wiki/start").json()
+    assert (whole["paged"], whole["text"]) == (False, "# Whole\n\nAll of it.")
+
+
+def test_web_addresses() -> None:
+    links = ["https://doi.example.org/{doi}", "{url}"]
+    assert web_address(links, {"url": "https://a.example.org", "doi": "1/{url}"}) == (
+        "https://doi.example.org/1/{url}"
+    )
+    assert web_address(links, {"url": "javascript:alert(1)"}) is None
+    assert web_address(links, None) is None
 
 
 @pytest.mark.parametrize(

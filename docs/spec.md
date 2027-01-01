@@ -56,11 +56,13 @@ browser ──── chat server ────► agent ────► core
 **Later:** feedback on answers, export, asking a
 question again in a changed form, further languages for the page itself.
 
-**Tabs** (wished for 2027-01-01, not built): **Chat**, **Papers** (3.3) and **Topics** (3.2), at the
-top of the page.
+**Tabs** (wished for 2027-01-01; Topics is not built): **Chat**, **Papers** (3.3) and **Topics** (3.2),
+at the top of the page.
 
-- The list of conversations belongs to the Chat tab. The source panel (3.1) opens beside each tab.
-- Each tab has its own address after the `#`, so that the back button and bookmarks work.
+- The list of conversations belongs to the Chat tab; in Papers the folders are in its place. The source
+  panel (3.1) opens beside each tab.
+- Each tab has its own address after the `#`, so that the back button and bookmarks work. Who is not
+  signed in arrives in the Chat tab after signing in, since the sign-in service does not get that part.
 - Changing the tab does not stop an answer that is being written, and each tab keeps its place.
 - Topics appears only when the deployment provides topics.
 
@@ -199,10 +201,10 @@ taxonomy and comes before the topic browser, which uses the same list on its top
 
 - **Collections as folders** (wished for 2027-01-01). The names of collections are paths, such as
   `library/wiki`, so they are shown like the folders of a file system: on the left the folders, opened
-  level by level, on the right the documents of the selected collection. A folder that is not itself a
-  collection lists the documents of all collections below it. Only collections that the user may read
-  appear, and no folder without one. A path above the list leads back up. On a phone the folders and
-  the documents follow one after the other.
+  level by level, on the right the documents of the selected folder and of all folders below it. Only
+  collections that the user may read appear, with their number of documents, and no folder without
+  one. A path above the list leads back up, and the folders directly below stand before the documents,
+  so that a phone, where the left side is closed, needs nothing else.
 - **Browsing and opening only** (decided 2027-01-01): documents are not picked for a question, so the
   agent needs no change.
 - **A list** of the documents the user may read: title, one-line summary where there is one, and
@@ -212,9 +214,15 @@ taxonomy and comes before the topic browser, which uses the same list on its top
   a choice for keywords, a range for years, a text field for persons. Active filters are shown and can
   be removed one by one. They are in the address of the page, so that a list can be kept as a
   bookmark or passed on; the reader sees only what they may read themselves.
-- **Order** by title or by a field such as the year.
+- **Order** by title, or by a configured filter field that the core can sort by (`int`, `date`,
+  `keyword`), such as the year.
 - **Selecting a document** opens it in the source panel (3.1) at its first page. There is no cited
-  statement, so nothing is highlighted.
+  statement, so nothing is highlighted. A document without page data is shown as its whole text.
+- **Its web address** is made by the server from the document's `source` with the templates in
+  `documents.links`, which are those of the agent's `citations.links` (`{url}` unless configured).
+- **The kind of filter** follows from the field's type in the core: a range for `int` and `date`, a
+  choice where values are configured, else a text field. A filter appears only where a collection in
+  the folder declares the field.
 - **Finding by content** stays with the question to the assistant. The title filter says so when it
   finds nothing.
 - **Values to choose from** (decided 2027-01-01) are written in the configuration (`documents.filters`: field,
@@ -277,9 +285,9 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `GET /chat/conversations` | list, paged |
 | `GET /chat/conversations/{id}/items` | open one |
 | `POST` and `DELETE /chat/conversations/{id}` | rename, delete |
-| `GET /chat/documents/{collection}/{doc_id}` | text of a page, for the source panel |
-| `GET /chat/collections` | the names of the collections the user may read, for the folders (3.3); not built |
-| `GET /chat/documents` | the document list (3.3), paged; not built |
+| `GET /chat/documents/{collection}/{doc_id}` | with `page`, the text of a page, for the source panel; without, what the panel needs to open the document from the list |
+| `GET /chat/collections` | the names of the collections the user may read, for the folders (3.3), with their number of documents and the types of their fields |
+| `GET /chat/documents` | the document list (3.3), paged |
 | `GET /chat/topics` | the topics file (3.2); not built |
 | `GET` and `POST /chat/tokens`, `DELETE /chat/tokens/{id}` | personal tokens (7); not built |
 | `POST /chat/responses` | ask; the answer is a stream of events |
@@ -289,8 +297,8 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
   on the same host, with a route per path (decided 2026-12-26). The chat uses `/`, `/auth/`,
   `/chat/` and `/static/`.
 - Everything else is 404. The server does not forward unknown paths, headers or cookies.
-- `GET /chat/documents` accepts the title, the collections, a topic, the configured filter fields,
-  the order and the cursor only. The server builds the core's request from them, with the user's
+- `GET /chat/documents` accepts the title, a folder, the configured filter fields (`kind=`, or
+  `year.from=` and `year.to=`), the order and the cursor only; later also a topic. The server builds the core's request from them, with the user's
   token; it passes on no filter that is not configured.
 - `POST /chat/responses` accepts `model`, `input` and `conversation` only. The server sets
   `stream` and `store`.
@@ -396,7 +404,7 @@ results from connected accounts too, and tools stay read-only.
 
 - One YAML file: address of the agent; `title`, `subtitle`, `logo`, `icon`, `color` (3), `question`, `intro`,
   `examples` and `notice`;
-  `pdf_sites`, `library_access`; `documents.filters` (3.3) and `topics` (3.2), both not built; the sign-in service, client id and scopes; session times. Secrets come from the
+  `pdf_sites`, `library_access`; `documents.filters` and `documents.links` (3.3); `topics` (3.2), not built; the sign-in service, client id and scopes; session times. Secrets come from the
   environment: the client secret or the test token. The server refuses unknown keys.
 - One container of its own, one replica, no database, published like the agent's image. It runs
   under any user id with a read-only file system, and holds the page and its libraries.
