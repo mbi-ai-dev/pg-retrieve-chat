@@ -6,7 +6,8 @@ the open points). Look and handling: `mockup/index.html`.
 - **Spec first.** Update `docs/spec.md` before implementing. Ask when it is ambiguous.
 - **This repository is public:** no host names, credentials, internal documents or corpus text.
 - **Nothing site-specific in code.** Names, addresses and libraries' proxies are configuration.
-- **Tokens never reach the browser,** a log or a trace.
+- **Tokens never reach the browser,** a log or a trace. One exception: a new personal token is shown
+  once (spec 7).
 - **Text from documents and the model is untrusted** (spec 6). Loosening the content security
   policy or the cleaning in `render.ts` needs a decision.
 - **No logic about answers here;** it belongs to the agent.

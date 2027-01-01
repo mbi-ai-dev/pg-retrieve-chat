@@ -30,7 +30,7 @@ browser ──── chat server ────► agent ────► core
   to the agent. The browser talks only to the chat server.
 - **The browser never receives a token** of the sign-in. It gets a session cookie that scripts cannot read.
   A script smuggled into the page could then act only while the page is open, and only through
-  the calls in section 5.
+  the calls in section 5. Personal tokens are the one exception (7).
 - For the source panel the chat server reads document text from the core, also with the user's
   token.
 - Agent and core need no public address for this.
@@ -66,7 +66,7 @@ at the top of the page.
 - Changing the tab does not stop an answer that is being written, and each tab keeps its place.
 - Topics appears only when the deployment provides topics.
 
-**Commands** (wished for 2027-01-01, not built; the list is proposed). A question that starts with `/`
+**Commands** (decided 2027-01-01; `/topics` and `/graph` come with the Topics tab). A question that starts with `/`
 is a command. The page carries it out itself; it never goes to the agent or the model.
 
 | Command | What it does |
@@ -78,8 +78,10 @@ is a command. The page carries it out itself; it never goes to the agent or the 
 | `/tokens` | open the personal tokens (7) |
 | `/help` | list the commands |
 
-Typing `/` shows the list to choose from, by keyboard or pointer, with only what the instance has. An
-unknown command is not sent; the page says so. Everything that a command does has a button as well.
+Typing `/` shows the list to choose from, by keyboard or pointer, with only what the instance has;
+`/help` shows the same list. An unknown command is not sent; the page says so. A question that has to
+start with `/` gets a space before it. Commands also work while an answer is being written. Everything
+that a command does has a button as well.
 
 **Name and logo of an instance** (wished for 2026-12-30). The same package serves several
 instances, which differ only in their configuration:
@@ -289,7 +291,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `GET /chat/collections` | the names of the collections the user may read, for the folders (3.3), with their number of documents and the types of their fields |
 | `GET /chat/documents` | the document list (3.3), paged |
 | `GET /chat/topics` | the topics file (3.2); not built |
-| `GET` and `POST /chat/tokens`, `DELETE /chat/tokens/{id}` | personal tokens (7); not built |
+| `GET` and `POST /chat/tokens`, `DELETE /chat/tokens/{id}` | personal tokens (7); 404 in test mode |
 | `POST /chat/responses` | ask; the answer is a stream of events |
 | `GET /health`, `/ready` | for the platform; both only say that the server runs, so that the page can still explain when the agent is down |
 
@@ -333,18 +335,24 @@ make the model write a harmful link.
 
 Users make tokens for their own MCP clients in the chat, as the core has no page. The server
 lists, creates and revokes them through the core's `/v1/me/tokens` with the user's sign-in
-token. Wished for 2027-01-01, not built.
+token. Decided 2027-01-01. The page opens from the left side, next to signing out, or with `/tokens`.
 
 - **Making one:** a name and how long it is valid. The core sets the limits for all ways to make a
   token: 90 days unless chosen otherwise, 365 at most (`auth.token_default_days` and
   `auth.token_max_days` there). The page offers 30, 90, 180 and 365 days; the core refuses what is
   too long, and the page shows its reason.
-- **Read only** (proposed): the server always asks for a token that may only read, whatever the
+- **Read only:** the server always asks for a token that may only read, whatever the
   user's own rights are.
-- **Shown once** (proposed): the new token is in the answer to the page, with a button to copy it. The
+- **Shown once:** the new token is in the answer to the page, with a button to copy it. The
   page keeps it only until the window is closed, never in the storage of the browser. This is the one
   exception to "the browser never receives a token" (2); the tokens of the sign-in stay on the server.
-- **The list** shows name, creation, expiry and last use, and a button to revoke, which asks first.
+  Answers about tokens are marked `no-store`.
+- **What this costs:** a script smuggled into the page could make a token that is valid after the page
+  is closed. It would only read, and the user sees it in the list and can revoke it. The content
+  security policy keeps foreign scripts out, but would not stop one from taking the token along to
+  another address.
+- **The list** shows the valid tokens, also those made elsewhere: name, creation, expiry, last use, and
+  whether one may do more than read. A button revokes, and asks first.
 - **Not in test mode:** everybody there shares one token, so the page does not offer this.
 
 ### 7.1 Connected accounts (overall plan, not the first version)
@@ -463,9 +471,9 @@ restricted texts, also the agent's output guard; a privacy notice, since convers
     core. To be looked at again if the lists become too long or change too often to keep by hand, or
     if users ask for numbers.
 
-17. The commands (3): which ones, and their names.
-18. Personal tokens (7): that a new token is shown once in the browser, and that all of them may only
-    read.
+17. Decided 2027-01-01: the commands as in 3.
+18. Decided 2027-01-01: a new personal token is shown once in the browser, and all that are made here may
+    only read (7).
 
 **To check with a real sign-in**
 
