@@ -157,6 +157,30 @@ def test_formulas_and_money(page: Page, services: Services) -> None:
     expect(page.locator(".a .md p").last).to_have_text("It costs $5 and then $6 1.")
 
 
+def test_latex_of_common_packages(page: Page, services: Services) -> None:
+    formulas = [
+        r"$X+\mbox{(any number)}$",
+        r"$5\text{\times}{10}^{-10}$",
+        r"$\uppi$",
+        r"$\absolutevalue{p}$",
+        r"$\derivative*{E}{t}=\derivative{E}{t}$",
+        r"$\color[rgb]{0,0,0}\begin{array}[]{cc}1&2\end{array}$",
+        r"$\gdef\mbox#1{\undefined}$",  # stays in its own formula
+        r"$\mbox{last}$",
+    ]
+    services.text = "\n\n".join(formulas) + "\n\nIt is 1.7 $\\pm$1.1 for $\\eta $ and $5-$6 [s1]."
+    ask(page)
+    expect(page.locator(".act")).to_be_visible()
+    text = page.locator(".a .md")
+    expect(text.locator(".katex")).to_have_count(len(formulas) + 2)
+    expect(text.locator(".katex-error")).to_have_count(0)
+    # an unknown command alone is shown in red and does not count as an error
+    expect(
+        text.locator('[style*="color:#cc0000"], [style*="color: rgb(204, 0, 0)"]')
+    ).to_have_count(0)
+    expect(text.locator("p").last).to_contain_text("$5-$6")
+
+
 def test_a_lost_connection_is_said(page: Page) -> None:
     ask(page, "page: broken")
     expect(page.locator(".a .failed")).to_contain_text("The connection was lost")
