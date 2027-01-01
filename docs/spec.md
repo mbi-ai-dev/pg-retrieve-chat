@@ -245,7 +245,8 @@ the tree.
   Collections without the field contribute none. A topic page has the filters of 3.3 except one by this
   field.
 - **Places in the graph** are calculated once from the file, without chance, so the same file always
-  gives the same picture. With a topic selected, its neighbours stand out.
+  gives the same picture. With a topic selected, its neighbours stand out. The links between related
+  topics are drawn only for the selected one (decided 2027-01-01), since all of them cover the tree.
   Names keep their size on the screen; where they would cover each other, the selected topic, hits,
   neighbours and upper levels come first, and the others appear when the view is enlarged. The canvas cannot be used with
   the keyboard or a screen reader; it says so and points to the tree.
