@@ -1,3 +1,9 @@
+## v0.1.0rc5 (2027-01-01)
+
+### Fix
+
+- open sources without a page, and label sources with id and page (#13)
+
 ## v0.1.0rc4 (2027-01-01)
 
 ### Feat
