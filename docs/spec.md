@@ -131,7 +131,11 @@ What it needs, and does not exist yet:
 - **The tree and its assignment to documents.** Neither core nor agent has a taxonomy. Proposed
   2026-12-30: a deployment that has one keeps the tree (ids, names, descriptions, order) as a file
   in its deployment package, and the documents carry the ids in a metadata field that the core can
-  filter by. Without one, the project's plan has it in version 2, in `pg-retrieve-wiki`. Where a
+  filter by. Without one (decided 2027-01-01), a model proposes the tree once from the documents and
+  somebody who knows the field corrects it. From then on it is a fixed file like any other, changed
+  only on purpose and with stable ids; a model assigns the documents to its topics, with spot checks
+  by people. One named person per deployment approves changes. All this happens outside the chat; the
+  project's plan has it in version 2, in `pg-retrieve-wiki`. Where a
   deployment has only metadata such as categories, topics or years, a flat list by those could
   come earlier: the document list (3.3).
 - **A limit per conversation in the agent,** as filter or topic, enforced in code like the
@@ -386,8 +390,8 @@ results from connected accounts too, and tools stay read-only.
    (`conversations.retention_days`, proposed 90 days after the last turn) and names the same number
    in the chat's `notice`.
 
-13. Where topics come from when a deployment has no taxonomy yet (3.2): an existing scheme, topics proposed by a model and corrected by
-    people, or a hand-made list; and who maintains them.
+13. Decided 2027-01-01: without a taxonomy, a model proposes the tree once and people correct it
+    (3.2). One named person per deployment maintains it.
 14. The library that places the nodes of the graph (3.2). Proposed: `d3-force` with `d3-zoom` and what
     they need, not all of d3, drawn on a canvas. The policy in section 6 does not change.
 15. The form of the topics file (3.2), and whether the tree is the first view.
