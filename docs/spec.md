@@ -119,7 +119,7 @@ Wished for by the user (2026-12-24): find documents without a question.
   topics and subtopics as nodes, joined by the tree and by links between related topics.
   Selecting a node opens its topic page beside the graph. The view can be moved and enlarged, and
   the topic search marks its hits. Documents are not nodes.
-- **The tree stays the first view** (proposed). It works on a phone, with the keyboard and with a
+- **The tree stays the first view** (decided 2027-01-01). It works on a phone, with the keyboard and with a
   screen reader; the graph shows nothing that the tree and the topic pages do not.
 - **"Ask about this topic"** starts a conversation limited to the documents of the topic and its
   subtopics. The limit is shown at the question and can be removed.
@@ -131,7 +131,11 @@ What it needs, and does not exist yet:
 - **The tree and its assignment to documents.** Neither core nor agent has a taxonomy. Proposed
   2026-12-30: a deployment that has one keeps the tree (ids, names, descriptions, order) as a file
   in its deployment package, and the documents carry the ids in a metadata field that the core can
-  filter by. Without one, the project's plan has it in version 2, in `pg-retrieve-wiki`. Where a
+  filter by. Without one (decided 2027-01-01), a model proposes the tree once from the documents and
+  somebody who knows the field corrects it. From then on it is a fixed file like any other, changed
+  only on purpose and with stable ids; a model assigns the documents to its topics, with spot checks
+  by people. One named person per deployment approves changes. All this happens outside the chat; the
+  project's plan has it in version 2, in `pg-retrieve-wiki`. Where a
   deployment has only metadata such as categories, topics or years, a flat list by those could
   come earlier: the document list (3.3).
 - **A limit per conversation in the agent,** as filter or topic, enforced in code like the
@@ -139,21 +143,24 @@ What it needs, and does not exist yet:
 
 The chat shows the browser only when the deployment provides topics.
 
-**The topics file** (proposed 2026-12-31). JSON, named by `topics.file` in the configuration;
+**The topics file** (decided 2027-01-01). JSON, named by `topics.file` in the configuration;
 `topics.field` names the metadata field that holds the ids. The server refuses to start when the
-file is missing or wrong.
+file is missing or wrong: an id used twice, a `parent` or `related` that does not exist, or a loop in
+the tree.
 
 ```json
 {"topics": [
   {"id": "energy", "title": "Energy"},
-  {"id": "energy/storage", "parent": "energy", "title": "Storage",
-   "description": "Batteries and heat stores", "related": ["materials/salts"],
-   "page": {"collection": "library/wiki", "doc_id": "topics.storage"}}
+  {"id": "storage", "parent": "energy", "title": "Storage",
+   "description": "Batteries and heat stores", "related": ["salts"],
+   "page": {"collection": "library/wiki", "doc_id": "topics.storage"}},
+  {"id": "salts", "title": "Salts"}
 ]}
 ```
 
-- `id` is the value in the documents, `parent` makes the tree, and the order of the file is the
-  order shown. `related` are the links of the graph; one side is enough. `page` is an optional
+- `id` is the value in the documents and stays the same when a topic moves; it says nothing about the
+  place in the tree. Only `parent` makes the tree, with one parent at most, and the order of the file
+  is the order shown. `related` are the links of the graph; one side is enough. `page` is an optional
   document whose text is shown as the longer description, read with the user's own rights.
 - **Documents of a topic** are those with its id or the id of a topic below it. The core compares
   whole values, so the server sends all these ids as a list.
@@ -179,9 +186,10 @@ taxonomy and comes before the topic browser, which uses the same list on its top
   statement, so nothing is highlighted.
 - **Finding by content** stays with the question to the assistant. The title filter says so when it
   finds nothing.
-- **Values to choose from** (proposed) are written in the configuration (`documents.filters`: field,
+- **Values to choose from** (decided 2027-01-01) are written in the configuration (`documents.filters`: field,
   label and values). The core reports only the five most frequent values of a field. Without values
-  the user types one.
+  the user types one. Everybody who can sign in sees the configured values, so a deployment must not
+  put confidential names there.
 
 It needs nothing new from core or agent.
 
@@ -202,7 +210,9 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
   `__Host-`. The tokens stay in the memory of the chat server.
 - **Sessions in memory.** This needs no database, but allows only one replica, and a
   restart signs everybody out. While the user is still signed in at the sign-in service, that
-  should cost one redirect and no password. Conversations are not affected.
+  should cost one redirect and no password. Conversations are not affected. An update stops the old
+  replica before it starts the new one, because two at the same time do not know each other's
+  sessions.
 - **Renewal.** The agent uses the token during a whole turn. Before a turn, the server renews
   a token that would expire within the agent's time limit for a turn. Calls at the same
   time renew only once. If the service refuses, the user signs in again, and the page keeps the
@@ -374,21 +384,25 @@ results from connected accounts too, and tools stay read-only.
 
 **To decide**
 
-1. One application for the whole chain (4).
-2. Sessions in memory, one replica (4).
+1. Decided 2027-01-01: one application for the whole chain (4). To be looked at again if the agent or
+   the core serves applications run by others, or if a sign-in service requires separate audiences.
+2. Decided 2027-01-01: sessions in memory, one replica per instance (4). To be looked at again if one
+   replica cannot carry the load, or if an instance must stay up during updates.
 3. Decided 2026-12-26: the page moves to React, TypeScript and Vite after the first deployment (8).
 4. Who may use an instance: each deployment decides, with a group at the sign-in service.
 5. How long conversations are kept: each deployment sets it in the agent
    (`conversations.retention_days`, proposed 90 days after the last turn) and names the same number
    in the chat's `notice`.
 
-13. Where topics come from when a deployment has no taxonomy yet (3.2): an existing scheme, topics proposed by a model and corrected by
-    people, or a hand-made list; and who maintains them.
-14. The library that places the nodes of the graph (3.2). Proposed: `d3-force` with `d3-zoom` and what
+13. Decided 2027-01-01: without a taxonomy, a model proposes the tree once and people correct it
+    (3.2). One named person per deployment maintains it.
+14. Decided 2027-01-01: the graph (3.2) uses `d3-force` to place the nodes, with `d3-zoom` and what
     they need, not all of d3, drawn on a canvas. The policy in section 6 does not change.
-15. The form of the topics file (3.2), and whether the tree is the first view.
-16. Filter values from the configuration (3.3), or counts per value from the core for what a user may
-    read. The second would also give the topics their numbers, but is a change in the core.
+15. Decided 2027-01-01: the topics file as in 3.2, and the tree is the first view.
+16. Decided 2027-01-01: filter values come from the configuration (3.3). Counts per value from the
+    core, for what a user may read, would also give the topics their numbers, but are a change in the
+    core. To be looked at again if the lists become too long or change too often to keep by hand, or
+    if users ask for numbers.
 
 **To check with a real sign-in**
 
