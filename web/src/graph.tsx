@@ -138,9 +138,11 @@ export function Graph({ topics, selected, marked, shown, choose }: {
       if (!width || !height) return;
       const [left, right] = [Math.min(...dots.map((d) => d.x)), Math.max(...dots.map((d) => d.x))];
       const [top, bottom] = [Math.min(...dots.map((d) => d.y)), Math.max(...dots.map((d) => d.y))];
-      const k = Math.min(1.4, (width - 130) / (right - left || 1), (height - 100) / (bottom - top || 1));
+      const above = 80, below = 50; // for the search field, and the names under the last topics
+      const room = Math.max(height - above - below, 60);
+      const k = Math.min(1.4, (width - 130) / (right - left || 1), room / (bottom - top || 1));
       moved = false;
-      behaviour.transform(hand, zoomIdentity.translate(width / 2, height / 2 - 15).scale(k).translate(-(left + right) / 2, -(top + bottom) / 2));
+      behaviour.transform(hand, zoomIdentity.translate(width / 2, above + room / 2).scale(k).translate(-(left + right) / 2, -(top + bottom) / 2));
     };
     use.current = { draw, fit, by: (k) => { moved = true; behaviour.scaleBy(hand, k); } };
 
@@ -183,13 +185,13 @@ export function Graph({ topics, selected, marked, shown, choose }: {
   useEffect(() => use.current.draw(), [selected, marked, shown]);
 
   return (
-    <div className="graph">
+    <>
       <canvas ref={canvas} role="img" aria-label="Graph of the topics. The tree shows the same topics as a list." />
       <div className="zoom">
         <button type="button" aria-label="Smaller" title="Smaller" onClick={() => use.current.by(1 / 1.4)}>−</button>
         <button type="button" aria-label="Larger" title="Larger" onClick={() => use.current.by(1.4)}>+</button>
         <button type="button" onClick={() => use.current.fit()}>Show all</button>
       </div>
-    </div>
+    </>
   );
 }

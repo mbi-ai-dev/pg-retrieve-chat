@@ -134,12 +134,9 @@ def test_tree_and_topic_page(page: Page, services: Services) -> None:
     assert asked(services) == {"subjects": ["energy/storage", "cells"], "year": {"from": 1992}}
     page.reload()
     expect(body.locator(".active button")).to_have_count(1)
-    body.locator(".docs button >> nth=0").click()
+    body.locator(".docs a >> nth=0").click()
     expect(page.locator(".side:visible h2")).to_have_text("The record of d1")
-    page.click("#to-papers")
-    expect(page.locator(".side:visible")).to_have_count(0)
     page.click("#to-topics")
-    page.keyboard.press("Escape")
     expect(page.locator(".side:visible")).to_have_count(0)
     body.locator(".inner >> text=Salts").click()
     expect(body.locator(".inner li")).to_have_text(["Storage"])  # the link goes both ways
@@ -168,9 +165,9 @@ def test_finding_topics(page: Page) -> None:
 def test_graph_of_topics(page: Page) -> None:
     page.fill("#ask", "/graph")
     page.keyboard.press("Enter")
-    canvas = page.locator("#topics canvas")
+    canvas = page.locator("#graph canvas")
     expect(canvas).to_be_visible()
-    expect(page.locator("#topics .beside")).to_have_count(0)
+    expect(page.locator("#graph .beside")).to_have_count(0)
     spot = """(canvas, name) => {
         const box = canvas.getBoundingClientRect();
         for (let x = 4; x < box.width; x += 6) for (let y = 4; y < box.height; y += 6) {
@@ -180,11 +177,12 @@ def test_graph_of_topics(page: Page) -> None:
         }
         return null;
     }"""
-    page.wait_for_function("document.querySelector('#topics canvas').width > 300")
+    page.wait_for_function("document.querySelector('#graph canvas').width > 300")
     page.wait_for_timeout(100)
     canvas.click(position=canvas.evaluate(spot, "Salts"))
-    expect(page.locator("#topics .beside h2")).to_have_text("Salts")
-    assert "view=graph" in page.url
+    expect(page.locator("#graph .beside h2")).to_have_text("Salts")
+    assert page.url.endswith("#/graph/salts")
+    expect(page.locator("#nav")).to_be_hidden()
     page.wait_for_timeout(200)
     before = canvas.evaluate(spot, "Energy")
     box = canvas.bounding_box()
@@ -197,9 +195,20 @@ def test_graph_of_topics(page: Page) -> None:
     after = canvas.evaluate(spot, "Energy")
     assert abs(after["x"] - before["x"] - 50) <= 12
     page.get_by_role("button", name="Show all").click()
-    page.get_by_role("link", name="Tree", exact=True).click()
-    expect(page.locator("#topics h2")).to_have_text("Salts")
-    expect(canvas).to_have_count(0)
+    page.click("#menu")
+    page.locator("#nav .folders:visible >> text=Energy").click()
+    expect(page.locator("#graph .beside h2")).to_have_text("Energy")
+    expect(page.locator("#nav")).to_be_hidden()
+    page.get_by_role("link", name="Show in the tree").click()
+    expect(page.locator("#topics h2")).to_have_text("Energy")
+    expect(canvas).to_be_hidden()
+    page.click("#to-graph")  # as it was
+    expect(page.locator("#graph .beside h2")).to_have_text("Energy")
+    page.get_by_label("Close topic").click()
+    expect(page.locator("#graph .beside")).to_have_count(0)
+    box = canvas.bounding_box()
+    assert box
+    assert (box["x"], box["width"]) == (0, 1300)
 
 
 def test_topics_on_a_phone(page: Page) -> None:
@@ -210,7 +219,7 @@ def test_topics_on_a_phone(page: Page) -> None:
     page.click("#topics .inner >> text=Storage")
     expect(page.locator("#topics .docs li")).to_have_count(50)
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
-    page.get_by_role("link", name="Graph", exact=True).click()
-    expect(page.locator("#topics canvas")).to_be_visible()
-    expect(page.locator("#topics .beside h2")).to_have_text("Storage")
+    page.get_by_role("link", name="Show in the graph").click()
+    expect(page.locator("#graph canvas")).to_be_visible()
+    expect(page.locator("#graph .beside h2")).to_have_text("Storage")
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
