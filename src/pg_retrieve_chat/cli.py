@@ -13,6 +13,7 @@ from pg_retrieve_chat.access import TestMode
 from pg_retrieve_chat.config import Config, ConfigError, load_config
 
 SECRET_VAR = "PG_RETRIEVE_CHAT_CLIENT_SECRET"
+TRACKER_VAR = "PG_RETRIEVE_CHAT_TRACKER_TOKEN"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -52,8 +53,11 @@ def _serve() -> int:
     config = load_config()
     host, port = config.server.host, config.server.port
     access = _access(config, port)
+    tracker_token = os.environ.get(TRACKER_VAR, "")
+    if config.tracker and not tracker_token:
+        raise ConfigError(f"{TRACKER_VAR} is not set")
     uvicorn.run(
-        create_app(config, access),
+        create_app(config, access, tracker_token),
         host=host,
         port=port,
         access_log=False,  # the first address holds the key

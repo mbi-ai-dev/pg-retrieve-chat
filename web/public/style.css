@@ -140,3 +140,7 @@ header .tabs{flex:none}.tabs a{min-height:40px;padding:0 12px;border-radius:8px;
 main>section{flex:1;display:flex;flex-direction:column;overflow:hidden}main>section :is(.top,.bar,.doc:not(.pdf)),main>.doc{padding-inline:max(16px,calc(50% - 400px))}
 #opened .detach{width:32px;display:flex;align-items:center;justify-content:center}
 @media(max-width:860px){header{flex-wrap:wrap}#opened{order:9;flex:1 0 100%}#opened .detach{display:none}}
+/* for a user without access */
+#access{display:block;height:100%;overflow:auto;padding:0 16px}#access>div{max-width:560px;margin:10vh auto}#access .name,#access .notice{color:var(--soft)}#access .notice{font-size:14px}
+#access label{display:flex;flex-direction:column;gap:4px;margin:16px 0;font-size:14px;color:var(--soft)}#access :is(input,textarea){flex:none;height:auto;min-height:44px;padding:10px 12px;border:1px solid var(--soft);border-radius:8px;background:none;color:var(--ink);font-size:16px}#access textarea{resize:vertical}#access :is(input,textarea):focus{outline:2px solid var(--act);outline-offset:1px}
+#access .go:disabled{opacity:.5;cursor:default}#access .failed:empty{display:none}

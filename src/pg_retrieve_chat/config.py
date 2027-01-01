@@ -176,6 +176,25 @@ class TopicsConfig(Section):
         return read_topics(self.file)
 
 
+class TrackerConfig(Section):
+    """A GitLab project for the requests of users. Its token comes from the environment."""
+
+    url: Address
+    project: str = Field(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
+    """The path, such as `group/name`, or the number."""
+    timeout_seconds: float = Field(10, gt=0)
+
+
+class AccessRequestsConfig(Section):
+    """The window for users who may not read anything."""
+
+    intro: str = "You do not have access yet. You can ask for it here."
+    notice: str = Field(min_length=1)
+    """Who receives the request, where it is kept and for how long."""
+    instructions: str = ""
+    """Stands in the issue, for those who decide, for example where the group is managed."""
+
+
 class Config(Section):
     server: ServerConfig = ServerConfig()
     agent: ServiceConfig
@@ -188,6 +207,8 @@ class Config(Section):
     library_access: list[LibraryAccess] = []
     documents: DocumentsConfig = DocumentsConfig()
     topics: TopicsConfig | None = None
+    tracker: TrackerConfig | None = None
+    access_requests: AccessRequestsConfig | None = None
     open_rights: list[str] = []
 
     @model_validator(mode="after")
@@ -198,6 +219,8 @@ class Config(Section):
                 raise ValueError("sign_in needs server.public_url, an address without a path")
             if parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1"):
                 raise ValueError("server.public_url must be https")
+        if self.access_requests and not (self.tracker and self.sign_in):
+            raise ValueError("access_requests needs tracker and sign_in")
         return self
 
 

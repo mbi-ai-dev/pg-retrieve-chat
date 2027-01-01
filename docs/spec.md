@@ -53,7 +53,7 @@ browser ──── chat server ────► agent ────► core
 - **Incomplete answers** say why: stopped, time limit, too many steps.
 - Usable on a phone and with the keyboard; light and dark.
 
-**Later:** feedback on answers, export, asking a
+**Later:** feedback on answers (3.5), export, asking a
 question again in a changed form, further languages for the page itself.
 
 **Tabs** (wished for 2027-01-01): **Chat**, **Papers** (3.3), **Topics** and **Graph** (3.2),
@@ -299,6 +299,45 @@ taxonomy and comes before the topic browser, which uses the same list on its top
 
 It needs nothing new from core or agent.
 
+### 3.4 Users without access
+
+Wish of the user (2027-01-01): somebody unknown who signs in can ask for access. Decided 2027-01-02:
+the request becomes an issue in a GitLab project of the operator, and a person decides.
+
+- **When:** the user is signed in, no collection is readable, and `access_requests` is configured. Then a
+  window takes the place of the whole page. Without the configuration the chat only says that there is
+  nothing to read.
+- **The window** names the account with its name and email address as the core knows them from the sign-in
+  (`/v1/me`); the user does not type them. The institute is optional, the purpose is needed. It says what is
+  sent and, in the operator's words (`notice`), who receives it and how long it is kept.
+- **The issue** has the label `access-request`, is confidential, and holds name, email address, account, what
+  was typed, and the operator's `instructions`, for example where the group is managed.
+- **One open request per person.** While it is open, the window shows its date instead of the form. Once
+  the issue is closed, the same person can ask again.
+- **Granting access is not done here.** The operator adds the person to the group that has the right in the
+  core. The role comes with the next sign-in, which the window says. Nobody is notified by the chat.
+- **No questions without access:** with `access_requests` the server asks the core before each question
+  and refuses it when nothing is readable, so that the model does not explain an empty service.
+- **The sign-in service must let unknown users in** for this: a role that it requires turns them away
+  before they see the window (4).
+- **The project should hold issues only.** GitLab has no token that can only make issues, so a token for
+  a project with code or configuration could do more. The token is a secret of the chat server.
+- **Text of users is quoted** as a block of code in the issue. Otherwise GitLab would carry out lines such as
+  `/close`, and notify whoever is named with `@`.
+- If the tracker does not answer, the window says so, and nothing is kept for later.
+- Not in test mode, where everybody has the same identity.
+
+### 3.5 Feedback (planned, next)
+
+Wish of the user (2027-01-01). It uses the same tracker, with the label `feedback`.
+
+- Below each answer: good or bad, and a comment. Before sending, the user sees everything that is sent.
+- **Always sent:** versions of chat, agent and core, the core's configuration hash and its models, the agent's name,
+  the ids of conversation and answer, the steps, and the ids and pages of the sources.
+- **Sent if the user agrees,** with a box that is ticked beforehand or not (open): the question and the answer.
+  Passages of restricted documents are not added beyond what the answer quotes.
+- Open: whether name and email address are sent, or only on request for a reply.
+
 ## 4. Sign-in
 
 OIDC, authorization code flow with PKCE and a client secret, done by the chat server.
@@ -340,7 +379,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
    **Without it, any account that the service knows can sign in.**
 2. *May read a collection:* a grant in the core. Where the token carries the role, the core can read
    it as a group, so that one group decides both. Without a grant a user can sign in, and the page
-   says that there is nothing they may read.
+   says that there is nothing they may read, or lets them ask for access (3.4).
 
 ## 5. Calls between page and server
 
@@ -358,6 +397,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `GET /chat/pictures/{collection}/{doc_id}` | a figure of the text (3.1): `link` as in the text, and `page` |
 | `GET /chat/topics` | the topics file (3.2); 404 without topics |
 | `GET` and `POST /chat/tokens`, `DELETE /chat/tokens/{id}` | personal tokens (7); 404 in test mode |
+| `POST /chat/access-request` | ask for access (3.4): `institute` and `reason`; 404 unless configured, 409 for somebody who has access |
 | `POST /chat/responses` | ask; the answer is a stream of events |
 | `GET /health`, `/ready` | for the platform; both only say that the server runs, so that the page can still explain when the agent is down |
 
@@ -479,8 +519,8 @@ results from connected accounts too, and tools stay read-only.
 
 - One YAML file: address of the agent; `title`, `subtitle`, `logo`, `icon`, `color` (3), `question`, `intro`,
   `examples` and `notice`;
-  `pdf_sites`, `library_access`; `documents.filters` and `documents.links` (3.3), `documents.pictures` (3.1); `topics.file` and `topics.field` (3.2); the sign-in service, client id and scopes; session times. Secrets come from the
-  environment: the client secret or the test token. The server refuses unknown keys.
+  `pdf_sites`, `library_access`; `documents.filters` and `documents.links` (3.3), `documents.pictures` (3.1); `topics.file` and `topics.field` (3.2); the sign-in service, client id and scopes; session times; `tracker.url` and `tracker.project`, and `access_requests` with `intro`, `notice` and `instructions` (3.4). Secrets come from the
+  environment: the client secret or the test token, and the token of the tracker. The server refuses unknown keys.
 - One container of its own, one replica, no database, published like the agent's image. It runs
   under any user id with a read-only file system, and holds the page and its libraries.
   `scripts/test-image.sh` checks this; CI builds and checks the image. Only a version
