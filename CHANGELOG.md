@@ -1,3 +1,9 @@
+## v0.1.0rc8 (2027-01-01)
+
+### Feat
+
+- open cited sources in tabs, and detach a tab into its own window (#20)
+
 ## v0.1.0rc7 (2027-01-01)
 
 ### Feat
