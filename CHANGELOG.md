@@ -1,3 +1,14 @@
+## v0.1.0rc4 (2027-01-01)
+
+### Feat
+
+- commands, and personal tokens for other programs (#12)
+- tabs, and a browser for collections and their papers (#11)
+
+### Refactor
+
+- page in React and TypeScript, built with Vite (#10)
+
 ## v0.1.0rc3 (2027-01-01)
 
 ### Fix
