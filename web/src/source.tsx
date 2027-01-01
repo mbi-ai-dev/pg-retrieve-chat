@@ -41,26 +41,44 @@ function savedView(): "text" | "pdf" {
 export function SourcePanel({ shown, settings, close, hidden }: {
   shown: Shown; settings: Session; close: () => void; hidden: boolean;
 }) {
-  const { source, sentence, whole } = shown;
+  const { source, sentence } = shown;
   const id = useId(); // each tab of the page can have its own panel
   const [first, last] = source.pages ?? [null, null];
   const [page, setPage] = useState(first);
   const [total, setTotal] = useState<number | null>(shown.total ?? null);
+  const [whole, setWhole] = useState<string | null>(shown.whole ?? null);
+  const [lost, setLost] = useState(false); // the document has pages, but the cited one is not known
   const [view, setView] = useState(savedView);
   const [content, setContent] = useState<Content>({ kind: "loading" });
   const box = useRef<HTMLDivElement>(null);
 
-  const pdf = pdfUrl(source, settings.pdf_sites);
+  const [address, setAddress] = useState(source.url); // a citation can lack it
+  const pdf = pdfUrl({ ...source, url: address }, settings.pdf_sites);
   const asPdf = view === "pdf" && pdf !== null && page !== null;
 
   useEffect(() => {
     let current = true; // answers that arrive after the user moved on are dropped
     const put = (next: Content) => { if (current) setContent(next); };
     const load = async () => {
-      if (page === null && whole) return put({ kind: "text", box: render(clean(whole, 1)), first: 1 });
-      if (page === null) return put({ kind: "elsewhere", why: "The page in the document is not known." });
+      if (page === null && whole !== null) return put({ kind: "text", box: render(clean(whole, 1)), first: 1 });
+      if (page === null && source.server !== "core") {
+        return put({ kind: "elsewhere", why: "The page in the document is not known." });
+      }
       put({ kind: "loading" });
       try {
+        if (page === null) {
+          const found = await api.about(source.collection, source.doc_id);
+          if (!current) return;
+          setAddress((known) => known || (found.url ?? undefined));
+          if (found.paged) {
+            setTotal(found.total_pages);
+            setLost(true);
+            setPage(1);
+          } else if (found.text === null) {
+            put({ kind: "elsewhere", why: "The full text cannot be shown here." });
+          } else setWhole(found.text);
+          return;
+        }
         if (asPdf) {
           const doc = await openPdf(pdf);
           if (!current) return;
@@ -74,7 +92,7 @@ export function SourcePanel({ shown, settings, close, hidden }: {
         }
       } catch (error) {
         if (!current) return;
-        if (error instanceof api.CallError && error.code === "no_page" && last !== null && page > last) {
+        if (error instanceof api.CallError && error.code === "no_page" && page !== null && last !== null && page > last) {
           setTotal(page - 1);
           setPage(page - 1);
           return;
@@ -102,8 +120,8 @@ export function SourcePanel({ shown, settings, close, hidden }: {
     try { localStorage.setItem(VIEW, name); } catch { /* not allowed */ }
   };
   const cited = page !== null && first !== null && last !== null && page >= first && page <= last;
-  const where = [cited ? source.heading_path?.at(-1) : "", version(source)].filter(Boolean).join(", ");
-  const url = webUrl(source);
+  const where = [lost ? "The cited page is not known" : "", cited ? source.heading_path?.at(-1) : "", version(source)].filter(Boolean).join(", ");
+  const url = webUrl({ ...source, url: address });
 
   return (
     <aside className="side" aria-label="Source" hidden={hidden}>
@@ -119,7 +137,8 @@ export function SourcePanel({ shown, settings, close, hidden }: {
           <button type="button" role="tab" className="tab-text" aria-controls={id} aria-selected={!asPdf}
             onClick={() => choose("text")}>Text</button>
           <button type="button" role="tab" className="tab-pdf" aria-controls={id} aria-selected={asPdf}
-            disabled={!pdf || page === null} onClick={() => choose("pdf")}>PDF</button>
+            disabled={!pdf || page === null}
+            title={pdf ? undefined : "This source has no PDF that can be shown here"} onClick={() => choose("pdf")}>PDF</button>
         </div>
         {url && (
           <a className="original" target="_blank" rel="noopener noreferrer"
@@ -128,7 +147,7 @@ export function SourcePanel({ shown, settings, close, hidden }: {
         <div className="pager">
           <button type="button" className="back" aria-label="Previous page" disabled={page === null || page <= 1}
             onClick={() => page !== null && setPage(page - 1)}>‹</button>
-          <span className="page">{page === null ? (whole ? "Whole text" : "Page unknown") : `PDF page ${page}${total ? ` of ${total}` : ""}`}</span>
+          <span className="page">{page === null ? (whole !== null ? "Whole text" : "Page unknown") : `PDF page ${page}${total ? ` of ${total}` : ""}`}</span>
           <button type="button" className="forward" aria-label="Next page"
             disabled={page === null || (total !== null && page >= total)}
             onClick={() => page !== null && setPage(page + 1)}>›</button>
@@ -137,7 +156,7 @@ export function SourcePanel({ shown, settings, close, hidden }: {
       <div id={id} tabIndex={0} ref={box} className={asPdf && content.kind !== "elsewhere" ? "doc pdf" : "doc"}>
         {content.kind === "loading" && <p>Loading …</p>}
         {content.kind === "elsewhere" && (
-          <Elsewhere why={content.why} source={source} page={page} settings={settings} />
+          <Elsewhere why={content.why} source={{ ...source, url: address }} page={page} settings={settings} />
         )}
       </div>
     </aside>

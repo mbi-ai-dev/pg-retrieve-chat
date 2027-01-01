@@ -4,7 +4,7 @@ import re
 
 import httpx2
 import pytest
-from conftest import KEY, Services
+from conftest import KEY, WHOLE, Services
 
 from pg_retrieve_chat.app import web_address
 
@@ -115,7 +115,7 @@ def test_opening_a_document_from_the_list(client: httpx2.Client) -> None:
         "total_pages": 4, "paged": True, "text": None,
     }  # fmt: skip
     whole = client.get("/chat/documents/wiki/start").json()
-    assert (whole["paged"], whole["text"]) == (False, "# Whole\n\nAll of it.")
+    assert (whole["paged"], whole["text"]) == (False, WHOLE)
 
 
 def test_web_addresses() -> None:

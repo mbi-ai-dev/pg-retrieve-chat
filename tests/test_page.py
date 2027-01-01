@@ -71,7 +71,7 @@ def test_a_question_an_answer_and_its_source(page: Page) -> None:
     ask(page)
     expect(page.locator(".a summary")).to_have_text("1 step")
     expect(page.locator(".a li").first).to_have_text("Searched: mass of alpha")
-    expect(page.locator(".src i")).to_have_text("PDF page 3")
+    expect(page.locator(".src i")).to_have_text("alpha:3")
     expect(page.locator(".src .katex")).to_have_count(1)  # the formula in the title
     page.click(".a .c")
     expect(page.locator(".side .doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
@@ -95,6 +95,22 @@ def test_a_closed_document_offers_ways_to_get_it(page: Page, services: Services)
         "https://proxy.example.org/login?url=https://doi.example.org/10.1/x",
     ]
     expect(page.locator(".side .doc")).to_contain_text("Look for page 3, section “Results”.")
+
+
+def test_sources_without_a_page(page: Page, services: Services) -> None:
+    services.text = "The Alpha widget has a mass of 12.4 kg [s4]. It is heavy [s5]."
+    ask(page)
+    expect(page.locator(".src i")).to_have_text(["site", "beta"])
+    page.click(".src button >> nth=0")  # a document without pages: its whole text
+    expect(page.locator(".side .page")).to_have_text("Whole text")
+    expect(page.locator(".side .doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
+    page.click(".src button >> nth=1")  # one with pages
+    expect(page.locator(".side .page")).to_have_text("PDF page 1 of 4")
+    expect(page.locator(".side .doc-place")).to_contain_text("The cited page is not known")
+    expect(page.locator(".side .doc")).to_contain_text("This is page 1.")
+    expect(page.locator(".side .tab-pdf")).to_be_enabled()  # the citation had no address
+    page.click(".side .forward")
+    expect(page.locator(".side .doc")).to_contain_text("This is page 2.")
 
 
 def test_harmful_text_does_nothing(page: Page, services: Services) -> None:
