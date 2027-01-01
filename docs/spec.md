@@ -140,6 +140,22 @@ opened. A document without page data is shown as its whole text, with the passag
 One with pages opens at its first page, and the panel says that the cited page is not known. Where there
 is no PDF to show, as for a summary, the button for it is off and its tooltip says so.
 
+**The reference** (decided 2027-01-01) stands under the title: collaboration or authors, year, journal,
+arXiv number and DOI, or the report number of a document that has neither, each only where the core has it.
+Beside it:
+
+- **Publisher** opens the DOI in a new tab, so that the published paper is one step away. Without a DOI
+  there is no such link.
+- **A copy button** puts the reference on the clipboard as BibTeX. Its key is the id of the document.
+- The link to the file is called "Open PDF" when it leads to a PDF that the page can show.
+
+The server makes the reference from the document's aliases (`doi`, `arxiv`, `report`) and its metadata
+(`authors`, `collaborations`, `journal`, `year`). Nothing else of the metadata is passed on, and no outside
+service is asked. Volume and page are missing as long as the core does not have them. A summary has no
+identifiers of its own, so it gets no publisher link.
+
+**Copy buttons** are symbols; what they copy is in the tooltip and is read out by screen readers.
+
 **Which PDFs can be shown inside the page:** those from the sites listed in `pdf_sites`, if the
 site lets other pages load its files. The browser fetches them directly.
 
@@ -296,7 +312,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `GET /chat/conversations` | list, paged |
 | `GET /chat/conversations/{id}/items` | open one |
 | `POST` and `DELETE /chat/conversations/{id}` | rename, delete |
-| `GET /chat/documents/{collection}/{doc_id}` | with `page`, the text of a page, for the source panel; without, what the panel needs to open the document from the list |
+| `GET /chat/documents/{collection}/{doc_id}` | with `page`, the text of a page, for the source panel; without, what the panel needs besides: whether it has pages, its addresses and its reference |
 | `GET /chat/collections` | the names of the collections the user may read, for the folders (3.3), with their number of documents and the types of their fields |
 | `GET /chat/documents` | the document list (3.3), paged |
 | `GET /chat/topics` | the topics file (3.2); not built |

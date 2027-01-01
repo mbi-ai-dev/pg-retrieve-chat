@@ -97,6 +97,22 @@ def test_a_closed_document_offers_ways_to_get_it(page: Page, services: Services)
     expect(page.locator(".side .doc")).to_contain_text("Look for page 3, section “Results”.")
 
 
+def test_reference_of_a_source(page: Page) -> None:
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    ask(page)
+    page.click(".a .c")
+    line = "WIDGET Collaboration (1999), arXiv:hep-ex/9901001, doi:10.1234/alpha"
+    expect(page.locator(".side .reference span")).to_have_text(line)
+    publisher = page.locator(".side .publisher")
+    expect(publisher).to_have_attribute("href", "https://doi.org/10.1234/alpha")
+    expect(publisher).to_have_attribute("target", "_blank")
+    page.get_by_role("button", name="Copy reference as BibTeX").click()
+    expect(page.locator("#toast")).to_have_text("Copied as BibTeX.")
+    assert page.evaluate("navigator.clipboard.readText()").startswith("@misc{alpha,")
+    page.get_by_role("button", name="Copy answer with sources").click()
+    expect(page.locator("#toast")).to_have_text("Copied.")
+
+
 def test_sources_without_a_page(page: Page, services: Services) -> None:
     services.text = "The Alpha widget has a mass of 12.4 kg [s4]. It is heavy [s5]."
     ask(page)

@@ -113,6 +113,16 @@ def test_opening_a_document_from_the_list(client: httpx2.Client) -> None:
         "collection": "papers/widgets", "doc_id": "alpha", "title": "The record of alpha",
         "version": "v1", "rights": None, "url": "https://papers.example.org/pdf/alpha",
         "total_pages": 4, "paged": True, "text": None,
+        "reference": {
+            "line": "WIDGET Collaboration (1999), arXiv:hep-ex/9901001, doi:10.1234/alpha",
+            "publisher": "https://doi.org/10.1234/alpha",
+            "bibtex": (
+                "@misc{alpha,\n  author = {{WIDGET}},\n  collaboration = {WIDGET},\n"
+                "  title = {{The record of alpha}},\n  year = {1999},\n"
+                "  eprint = {hep-ex/9901001},\n  archivePrefix = {arXiv},\n"
+                "  doi = {10.1234/alpha}\n}\n"
+            ),
+        },
     }  # fmt: skip
     whole = client.get("/chat/documents/wiki/start").json()
     assert (whole["paged"], whole["text"]) == (False, WHOLE)
