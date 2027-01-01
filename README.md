@@ -29,6 +29,7 @@ page:
 pdf_sites: ["https://arxiv.org/pdf/"]
 documents:                            # optional: the Papers tab
   links: ["{url}"]                    # as citations.links of the agent
+  pictures: /pictures                 # optional: folder with the figures that the texts refer to
   filters:                            # fields of the profiles in pg-retrieve; everybody sees the values
     - {field: year, label: Year}
     - {field: kind, label: Kind, values: [note, thesis]}

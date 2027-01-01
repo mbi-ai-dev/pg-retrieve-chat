@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pg_retrieve_chat.access import SignedOutError, SignIn, SignInError, TestMode
 from pg_retrieve_chat.colour import theme
 from pg_retrieve_chat.config import PICTURES, Config, TopicsConfig
+from pg_retrieve_chat.pictures import POLICY, Pictures, shown_in
 from pg_retrieve_chat.reference import reference
 
 log = logging.getLogger("pg_retrieve_chat")
@@ -133,6 +134,8 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
         response = _refused(request) or await call_next(request)
         for name, value in security.items():
             response.headers[name] = value
+        if request.url.path.startswith("/chat/pictures/"):
+            response.headers["Content-Security-Policy"] = POLICY
         if request.url.path.startswith("/chat/tokens"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -235,6 +238,8 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
 
     # calls ---------------------------------------------------------------------------
 
+    pictures = Pictures(config.documents.pictures) if config.documents.pictures else None
+
     @app.get("/chat/session")
     async def session(request: Request) -> Response:
         headers = await bearer(request)
@@ -259,6 +264,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
                 "open_rights": config.open_rights,
                 "filters": [f.model_dump() for f in config.documents.filters],
                 "topics": config.topics.field if config.topics else None,
+                "pictures": pictures is not None,
             }
         )
 
@@ -380,6 +386,34 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
                 path, params={"pages": str(page)}, headers=await bearer(request)
             )
         )
+
+    @app.get("/chat/pictures/{collection:path}/{doc_id}")
+    async def picture_of(
+        request: Request,
+        collection: str,
+        doc_id: str,
+        link: Annotated[str, Query(max_length=1000)],
+        page: Annotated[int | None, Query(ge=1)] = None,
+    ) -> Response:
+        missing = HTTPException(404, "There is no such picture.")
+        if not COLLECTION.fullmatch(collection) or not DOC_ID.fullmatch(doc_id):
+            raise missing
+        headers = await bearer(request)
+        if not pictures:
+            raise missing
+        found = await request.app.state.core.get(
+            f"/v1/collections/{collection}/documents/{doc_id}",
+            params={"pages": str(page)} if page else {},
+            headers=headers,
+        )
+        if found.status_code != 200:
+            return relay(found)
+        if not shown_in(found.json().get("text") or "", link):
+            raise missing
+        picture = await pictures.read(link)
+        if picture is None:
+            raise missing
+        return Response(picture[0], media_type=picture[1])
 
     if not test:  # there everybody shares one token
         _add_tokens(app, bearer)

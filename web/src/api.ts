@@ -15,6 +15,8 @@ export interface Session {
   filters: Filter[];
   /** The field that holds the topics of a document, if there is a topic browser. */
   topics: string | null;
+  /** Whether the server has the pictures of the texts. */
+  pictures: boolean;
 }
 /** A topic as in the file of the deployment. */
 export interface Topic {
@@ -124,6 +126,8 @@ export const collections = async () =>
 export const topics = async () => (await json<{ topics: Topic[] }>("GET", "/chat/topics")).topics;
 export const documents = (wanted: Record<string, string>) =>
   json<{ documents: Listed[]; next: string | null }>("GET", `/chat/documents?${new URLSearchParams(wanted)}`);
+export const picture = (collection: string, doc: string, page: number | null, link: string) =>
+  `${documentPath(collection, doc).replace("documents", "pictures")}?${new URLSearchParams({ link, ...(page && { page: String(page) }) })}`;
 export const about = (collection: string, doc: string) => json<About>("GET", documentPath(collection, doc));
 
 export const tokens = async () => (await json<{ tokens: Token[] }>("GET", "/chat/tokens")).tokens;

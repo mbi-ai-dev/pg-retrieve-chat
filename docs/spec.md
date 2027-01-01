@@ -156,6 +156,19 @@ identifiers of its own, so it gets no publisher link.
 
 **Copy buttons** are symbols; what they copy is in the tooltip and is read out by screen readers.
 
+**Figures in the text** (decided 2027-01-01). A converted text can refer to pictures by relative links, such as
+`../../figures/x.png`. A deployment that has them names their folder in `documents.pictures`; the link
+without its steps up is the path in there. Then the source panel shows them in the text, and a
+click opens one in a new tab. Else, and where a file is missing, "[Figure: ...]" stands in the text.
+
+- The server gives a picture only if the page that the user may read, asked from the core with the
+  user's own rights, refers to it, and only PNG, JPEG, WebP or SVG below the folder, links followed.
+- **SVG** (decided 2027-01-01) can hold scripts and addresses, and comes from the authors of the papers.
+  Inside the text a browser runs and loads nothing of it. For one opened by itself every figure is sent with
+  a policy of its own: no scripts, nothing from elsewhere, and a sandbox without the session.
+- The folder can be a network folder. It is read by threads of its own and with a time limit, so that the
+  chat goes on when it hangs.
+
 **Which PDFs can be shown inside the page:** those from the sites listed in `pdf_sites`, if the
 site lets other pages load its files. The browser fetches them directly.
 
@@ -322,6 +335,7 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
 | `GET /chat/documents/{collection}/{doc_id}` | with `page`, the text of a page, for the source panel; without, what the panel needs besides: whether it has pages, its addresses and its reference |
 | `GET /chat/collections` | the names of the collections the user may read, for the folders (3.3), with their number of documents and the types of their fields |
 | `GET /chat/documents` | the document list (3.3), paged |
+| `GET /chat/pictures/{collection}/{doc_id}` | a figure of the text (3.1): `link` as in the text, and `page` |
 | `GET /chat/topics` | the topics file (3.2); 404 without topics |
 | `GET` and `POST /chat/tokens`, `DELETE /chat/tokens/{id}` | personal tokens (7); 404 in test mode |
 | `POST /chat/responses` | ask; the answer is a stream of events |
@@ -349,8 +363,9 @@ Text from documents and from the model is untrusted: a document can contain inst
 make the model write a harmful link.
 
 - HTML in Markdown is not interpreted, and the result is sanitised as well.
-- **No pictures from the text.** Loading one from a foreign address could carry conversation
-  content away without a click.
+- **No pictures from addresses in the text.** Loading one from a foreign address could carry conversation
+  content away without a click. The source panel shows only the figures of 3.1, from the chat's own
+  address; an answer shows none.
 - Links only `http` and `https`, opened in a new tab without a referrer. Links that are not
   citations show their address, so that the user sees where they lead.
 - A content security policy allows scripts, styles, fonts and connections from the chat's own
@@ -444,7 +459,7 @@ results from connected accounts too, and tools stay read-only.
 
 - One YAML file: address of the agent; `title`, `subtitle`, `logo`, `icon`, `color` (3), `question`, `intro`,
   `examples` and `notice`;
-  `pdf_sites`, `library_access`; `documents.filters` and `documents.links` (3.3); `topics.file` and `topics.field` (3.2); the sign-in service, client id and scopes; session times. Secrets come from the
+  `pdf_sites`, `library_access`; `documents.filters` and `documents.links` (3.3), `documents.pictures` (3.1); `topics.file` and `topics.field` (3.2); the sign-in service, client id and scopes; session times. Secrets come from the
   environment: the client secret or the test token. The server refuses unknown keys.
 - One container of its own, one replica, no database, published like the agent's image. It runs
   under any user id with a read-only file system, and holds the page and its libraries.
