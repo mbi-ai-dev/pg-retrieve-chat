@@ -392,7 +392,7 @@ results from connected accounts too, and tools stay read-only.
 
 13. Decided 2027-01-01: without a taxonomy, a model proposes the tree once and people correct it
     (3.2). One named person per deployment maintains it.
-14. The library that places the nodes of the graph (3.2). Proposed: `d3-force` with `d3-zoom` and what
+14. Decided 2027-01-01: the graph (3.2) uses `d3-force` to place the nodes, with `d3-zoom` and what
     they need, not all of d3, drawn on a canvas. The policy in section 6 does not change.
 15. The form of the topics file (3.2), and whether the tree is the first view.
 16. Filter values from the configuration (3.3), or counts per value from the core for what a user may
