@@ -119,7 +119,7 @@ Wished for by the user (2026-12-24): find documents without a question.
   topics and subtopics as nodes, joined by the tree and by links between related topics.
   Selecting a node opens its topic page beside the graph. The view can be moved and enlarged, and
   the topic search marks its hits. Documents are not nodes.
-- **The tree stays the first view** (proposed). It works on a phone, with the keyboard and with a
+- **The tree stays the first view** (decided 2027-01-01). It works on a phone, with the keyboard and with a
   screen reader; the graph shows nothing that the tree and the topic pages do not.
 - **"Ask about this topic"** starts a conversation limited to the documents of the topic and its
   subtopics. The limit is shown at the question and can be removed.
@@ -143,21 +143,23 @@ What it needs, and does not exist yet:
 
 The chat shows the browser only when the deployment provides topics.
 
-**The topics file** (proposed 2026-12-31). JSON, named by `topics.file` in the configuration;
+**The topics file** (decided 2027-01-01). JSON, named by `topics.file` in the configuration;
 `topics.field` names the metadata field that holds the ids. The server refuses to start when the
-file is missing or wrong.
+file is missing or wrong: an id used twice, a `parent` or `related` that does not exist, or a loop in
+the tree.
 
 ```json
 {"topics": [
   {"id": "energy", "title": "Energy"},
-  {"id": "energy/storage", "parent": "energy", "title": "Storage",
-   "description": "Batteries and heat stores", "related": ["materials/salts"],
+  {"id": "storage", "parent": "energy", "title": "Storage",
+   "description": "Batteries and heat stores", "related": ["salts"],
    "page": {"collection": "library/wiki", "doc_id": "topics.storage"}}
 ]}
 ```
 
-- `id` is the value in the documents, `parent` makes the tree, and the order of the file is the
-  order shown. `related` are the links of the graph; one side is enough. `page` is an optional
+- `id` is the value in the documents and stays the same when a topic moves; it says nothing about the
+  place in the tree. Only `parent` makes the tree, with one parent at most, and the order of the file
+  is the order shown. `related` are the links of the graph; one side is enough. `page` is an optional
   document whose text is shown as the longer description, read with the user's own rights.
 - **Documents of a topic** are those with its id or the id of a topic below it. The core compares
   whole values, so the server sends all these ids as a list.
@@ -394,7 +396,7 @@ results from connected accounts too, and tools stay read-only.
     (3.2). One named person per deployment maintains it.
 14. Decided 2027-01-01: the graph (3.2) uses `d3-force` to place the nodes, with `d3-zoom` and what
     they need, not all of d3, drawn on a canvas. The policy in section 6 does not change.
-15. The form of the topics file (3.2), and whether the tree is the first view.
+15. Decided 2027-01-01: the topics file as in 3.2, and the tree is the first view.
 16. Filter values from the configuration (3.3), or counts per value from the core for what a user may
     read. The second would also give the topics their numbers, but is a change in the core.
 
