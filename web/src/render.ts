@@ -65,8 +65,9 @@ md.renderer.rules.formula = (tokens, i) => {
 };
 
 // No picture is loaded from the text: its address could carry the conversation away.
+// The source panel shows those that belong to the document, from the chat's own address (`render`).
 md.renderer.rules.image = (tokens, i) =>
-  `<span class="figure">[Figure: ${md.utils.escapeHtml(tokens[i]!.content || "without description")}]</span>`;
+  `<span class="figure" data-link="${md.utils.escapeHtml(tokens[i]!.attrs?.find(([name]) => name === "src")?.[1] ?? "")}">[Figure: ${md.utils.escapeHtml(tokens[i]!.content || "without description")}]</span>`;
 
 md.core.ruler.push("lines", (state) => {
   for (const token of state.tokens)
@@ -81,9 +82,24 @@ export const renderTitle = (text: string | undefined): Node[] => {
   return [...box.childNodes];
 };
 
-/** The text as elements in a new `div`. */
-export function render(text: string): HTMLElement {
+/** The text as elements in a new `div`. `picture` gives the chat's address for a relative link. */
+export function render(text: string, picture?: (link: string) => string): HTMLElement {
   const box = typeset(md.render(text));
+  if (picture)
+    for (const figure of box.querySelectorAll<HTMLElement>(".figure[data-link]")) {
+      const link = figure.dataset.link!;
+      if (/^(?:\/|[a-z][a-z0-9+.-]*:|$)/i.test(link)) continue; // another site, or not a file of the document
+      const shown = document.createElement("img"), large = document.createElement("a"), instead = figure.textContent ?? "";
+      shown.alt = instead;
+      shown.loading = "lazy";
+      shown.onerror = () => figure.replaceChildren(instead);
+      shown.src = large.href = picture(link);
+      large.target = "_blank";
+      large.rel = "noopener";
+      large.title = "Open the figure in a new tab";
+      large.append(shown);
+      figure.replaceChildren(large);
+    }
   box.className = "md";
   return box;
 }

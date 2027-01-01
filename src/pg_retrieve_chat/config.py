@@ -145,6 +145,8 @@ class DocumentsConfig(Section):
     filters: list[DocumentFilter] = []
     links: list[str] = ["{url}"]
     """Templates over a document's `source`, as the agent's `citations.links`."""
+    pictures: Path | None = None
+    """A folder with the pictures that the texts refer to, each by its path in there."""
 
     @field_validator("filters")
     @classmethod

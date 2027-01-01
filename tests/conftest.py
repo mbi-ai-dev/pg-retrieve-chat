@@ -172,10 +172,23 @@ def record_of(path: str) -> Any:
     }  # fmt: skip
 
 
+DRAWN = """Before.
+
+![Image](../../figures/a/one.png)
+
+![Lost](../figures/a/gone.png) ![Far](https://evil.example.org/x.png)
+![Odd](//evil.example.org/y.png)
+
+![Out](../../figures/a/../../secret.png) ![Text](figures/a/notes.txt) ![Linked](figures/a/link.png)
+"""
+
+
 def page_of(path: str, number: int) -> Any:
     doc = path.rsplit("/", 1)[1]
     if number > 4:
         return JSONResponse({"error": "no_page", "message": f"no page {number}"}, 404)
+    if doc == "drawn":
+        return {"text": DRAWN, "lines": [1, 9]}
     if doc == "closed":
         return {"text": None, "text_limited": True, "lines": [1, 1]}
     text = f"This is page {number}.\n\nNothing of note.\n\nThe Alpha widget has a mass of 12.4 kg."

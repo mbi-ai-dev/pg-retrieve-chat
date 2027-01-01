@@ -62,6 +62,8 @@ export function SourcePanel({ shown, settings, close, say, hidden }: {
   [shown.about, source]);
   const [address, setAddress] = useState(source.url); // a citation can lack it
   const pdf = pdfUrl({ ...source, url: address }, settings.pdf_sites);
+  const pictures = useCallback((link: string) => api.picture(source.collection, source.doc_id, page, link), [source, page]);
+  const figures = settings.pictures && source.server === "core" ? pictures : undefined;
   const asPdf = view === "pdf" && pdf !== null && page !== null;
 
   useEffect(() => {
@@ -75,7 +77,7 @@ export function SourcePanel({ shown, settings, close, say, hidden }: {
     let current = true; // answers that arrive after the user moved on are dropped
     const put = (next: Content) => { if (current) setContent(next); };
     const load = async () => {
-      if (page === null && whole !== null) return put({ kind: "text", box: render(clean(whole, 1)), first: 1 });
+      if (page === null && whole !== null) return put({ kind: "text", box: render(clean(whole, 1), figures), first: 1 });
       if (page === null && source.server !== "core") {
         return put({ kind: "elsewhere", why: "The page in the document is not known." });
       }
@@ -103,7 +105,7 @@ export function SourcePanel({ shown, settings, close, say, hidden }: {
           const found = await api.page(source.collection, source.doc_id, page);
           put(found.text === null
             ? { kind: "elsewhere", why: "The full text cannot be shown here." }
-            : { kind: "text", box: render(clean(found.text, found.lines[0])), first: found.lines[0] });
+            : { kind: "text", box: render(clean(found.text, found.lines[0]), figures), first: found.lines[0] });
         }
       } catch (error) {
         if (!current) return;
@@ -118,7 +120,7 @@ export function SourcePanel({ shown, settings, close, say, hidden }: {
     };
     void load();
     return () => { current = false; };
-  }, [source, page, asPdf, pdf, last, whole, lookUp]);
+  }, [source, page, asPdf, pdf, last, whole, lookUp, figures]);
 
   useLayoutEffect(() => {
     const at = box.current;
