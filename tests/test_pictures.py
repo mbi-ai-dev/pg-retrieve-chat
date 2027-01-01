@@ -116,7 +116,7 @@ def test_figures_in_the_panel(browser: Browser, drawn: str, services: Services) 
     figures = page.locator(".side .figure")
     expect(figures).to_have_count(8)
     expect(figures.locator("img")).to_have_count(2)  # the others failed or were never asked for
-    page.wait_for_function("document.querySelector('.side img').naturalWidth === 1")
+    page.wait_for_function("() => document.querySelector('.side img').naturalWidth === 1")
     expect(figures.nth(1)).to_have_text("[Figure: Lost]")
     expect(figures.nth(2)).to_have_text("[Figure: Far]")
     expect(page.locator(".a img")).to_have_count(0)  # an answer shows none
