@@ -1,4 +1,5 @@
 # Only pyproject.toml, uv.lock, LICENSE, NOTICE, src/ and web/ enter the build (Containerfile).
+# Docker reads .dockerignore and Podman .containerignore: keep the two the same.
 *
 !pyproject.toml
 !uv.lock
