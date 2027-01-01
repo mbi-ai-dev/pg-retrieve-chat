@@ -82,6 +82,8 @@ class Services:
                 return self.token_call(request.method, path, body)
             if path == "v1/documents:list":
                 return self.listed(body)
+            if "documents/" in path and path.endswith("/outline"):
+                return outline_of(path.removesuffix("/outline"))
             if "documents/" in path and "pages" not in request.query_params:
                 return record_of(path)
             if "documents/" in path:
@@ -172,12 +174,28 @@ def record_of(path: str) -> Any:
     paged = name != "wiki"
     return {
         "collection": name, "doc_id": doc, "title": f"The record of {doc}", "version": "v1",
-        "metadata": {"internal": "secret", "collaborations": ["WIDGET"], "year": 1999},
+        "metadata": {"internal": "secret", "collaborations": ["WIDGET"], "year": 1999,
+                     "abstract": "On $x^2$ and <b>more</b>."},
         "aliases": [f"doi:10.1234/{doc}", "arxiv:hep-ex/9901001"] if paged else [],
         "source": {"url": f"https://papers.example.org/pdf/{doc}"},
         "pages": [[1, 0]] if paged else None, "n_pages": {"long": 60, "drawn": 1}.get(doc, 4),
         "text": WHOLE,
     }  # fmt: skip
+
+
+def outline_of(path: str) -> Any:
+    def section(title: str, line: int, page: int | None, *children: Any) -> dict[str, Any]:
+        pages = None if page is None else [page, page]
+        return {"number": None, "title": title, "level": 2, "lines": [line, line + 9],
+                "pages": pages, "chunks": ["c1"], "children": list(children)}  # fmt: skip
+
+    if path.endswith("/long"):  # "Line 20." of page 37 is its line 42
+        parts = [section("Abstract", 200, 2), section("Results $x^2$", 3700, 37,
+                 section("Mass", 3742, 37)), section("End", 5900, 59)]  # fmt: skip
+        return {"sections": [section("The record of long", 1, 1, *parts)]}
+    if "/wiki/" in path:
+        return {"sections": [section(t, n, None) for t, n in (("Whole", 1), ("B", 3), ("C", 5))]}
+    return {"sections": [section("The record", 1, 1, section("Only one", 2, 1))]}
 
 
 DRAWN = """Before.
@@ -197,7 +215,10 @@ def page_of(path: str, number: int) -> Any:
     doc = path.rsplit("/", 1)[1]
     if doc == "long" and number <= 60:  # pages of different heights
         more = "\n\n".join(f"Line {n}." for n in range(5 + number * 7 % 40))
-        return {"text": f"This is page {number}.\n\n{more}", "lines": [1, 99]}
+        return {
+            "text": f"This is page {number}.\n\n{more}",
+            "lines": [number * 100, number * 100 + 99],
+        }
     if number > 4:
         return JSONResponse({"error": "no_page", "message": f"no page {number}"}, 404)
     if doc == "drawn":

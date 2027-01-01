@@ -1,13 +1,14 @@
 // The source panel (docs/spec.md 3.1): a page as text or as PDF, or the ways to get it.
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Title } from "./answer";
 import * as api from "./api";
 import type { Session, Source } from "./api";
-import { PageNumber, Pages, type GoTo, type Sheet } from "./pages";
+import { atLine, PageNumber, Pages, type GoTo, type Sheet } from "./pages";
 import { render } from "./render";
 import { CopySign } from "./signs";
+import { Nodes } from "./nodes";
 
 const VIEW = "pg-retrieve-chat.view";
 
@@ -29,6 +30,9 @@ type Content =
   | { kind: "pages"; view: "text" | "pdf"; start: number; key: number }
   | { kind: "elsewhere"; why: string };
 
+const FEW = 3; // sections; fewer are no list of contents
+const ABSTRACT = /^\W*(?:abstract|summary|r[ée]sum[ée]|zusammenfassung|kurzfassung)\b/i;
+const NARROW = "(max-width: 1000px)"; // as in style.css
 const DRAWN = 12; // pages of a PDF that stay drawn
 
 const pdfUrl = (s: Source, sites: string[]) =>
@@ -133,7 +137,7 @@ export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
       setReach((old) => Math.max(old, at + 1));
       const node = render(clean(text, from), figures(at));
       const cites = first !== null && last !== null && at >= first && at <= last;
-      return { node, mark: cites ? light(node, source, sentence, from) : null };
+      return { node, from, mark: cites ? light(node, source, sentence, from) : null };
     } catch (error) {
       texts.current.delete(at);
       const none = error instanceof api.CallError && error.code === "no_page";
@@ -146,10 +150,25 @@ export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
     }
   };
 
-  const go = (to: number) => {
+  const [beside, setBeside] = useState<"contents" | "abstract" | null>(null);
+  const sections = about?.sections ?? [];
+  const abstract = sections.find((s) => ABSTRACT.test(s.title));
+  const summary = useMemo(() => [render(about?.abstract ?? "")], [about]);
+  const toSection = ({ page: to, line }: api.Section) => {
+    if (window.matchMedia(NARROW).matches) setBeside(null); // there it covers the text
+    if (content.kind === "whole") atLine(content.box, 1, line)?.scrollIntoView({ block: "start" });
+    else if (to !== null) go(to, asPdf ? undefined : line);
+  };
+  const toAbstract = () => {
+    if (abstract) toSection(abstract);
+    else setBeside((old) => (old === "abstract" ? null : "abstract"));
+  };
+  const placed = content.kind === "whole" || content.kind === "pages";
+
+  const go = (to: number, line?: number) => {
     setPage(to);
     setReach((old) => Math.max(old, to));
-    if (content.kind === "pages" && to <= count) goTo.current?.(to);
+    if (content.kind === "pages" && to <= count) goTo.current?.(to, line);
     else begin(to);
   };
   const count = total ?? Math.max(reach, last ?? 1, page ?? 1);
@@ -203,6 +222,14 @@ export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
             disabled={!pdf || page === null}
             title={pdf ? undefined : "This source has no PDF that can be shown here"} onClick={() => choose("pdf")}>PDF</button>
         </div>
+        {placed && (sections.length >= FEW || abstract || about?.abstract) && (
+          <div className="finds">
+            {sections.length >= FEW && <button type="button" className="to-contents" aria-expanded={beside === "contents"}
+              onClick={() => setBeside((old) => (old === "contents" ? null : "contents"))}>Contents</button>}
+            {(abstract || about?.abstract) && <button type="button" className="to-abstract"
+              aria-expanded={abstract ? undefined : beside === "abstract"} onClick={toAbstract}>Abstract</button>}
+          </div>
+        )}
         {reference?.publisher && (
           <a className="publisher" target="_blank" rel="noopener noreferrer" href={reference.publisher}>Publisher ↗</a>
         )}
@@ -221,6 +248,21 @@ export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
             onClick={() => page !== null && go(page + 1)}>›</button>
         </div>
       </div>
+      <div className="read">
+      {placed && beside && (
+        <nav className="contents" aria-label={beside === "contents" ? "Contents" : "Abstract"}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setBeside(null); } }}>
+          <div><b>{beside === "contents" ? "Contents" : "Abstract"}</b>
+            <button type="button" aria-label="Close" onClick={() => setBeside(null)}>✕</button></div>
+          {beside === "contents" ? (
+            <ul>{sections.map((s, i) => (
+              <li key={i} style={{ paddingInlineStart: `${Math.min(s.depth, 4) * 14}px` }}>
+                <button type="button" onClick={() => toSection(s)}><span><Title text={s.title} /></span>{s.page !== null && <i>{s.page}</i>}</button>
+              </li>
+            ))}</ul>
+          ) : <><Nodes nodes={summary} /><p className="from">From the catalogue, not from the text of the document.</p></>}
+        </nav>
+      )}
       <div id={id} tabIndex={0} ref={box} onKeyDown={(e) => {
         if (content.kind !== "pages" || (e.key !== "Home" && e.key !== "End")) return;
         e.preventDefault(); // the browser would aim at the end as it is before the last pages are loaded
@@ -234,6 +276,7 @@ export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
         {content.kind === "elsewhere" && (
           <Elsewhere why={content.why} source={{ ...source, url: address }} page={page} settings={settings} />
         )}
+      </div>
       </div>
     </Box>
   );

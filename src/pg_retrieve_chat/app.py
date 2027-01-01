@@ -435,10 +435,16 @@ def create_app(config: Config, access: TestMode | str, tracker_token: str = "") 
             raise HTTPException(404, "There is no such document.")
         path = f"/v1/collections/{collection}/documents/{doc_id}"
         if page is None:
-            found = await request.app.state.core.get(path, headers=await bearer(request))
+            headers, core = await bearer(request), request.app.state.core
+            found, outline = await asyncio.gather(
+                core.get(path, headers=headers), core.get(f"{path}/outline", headers=headers)
+            )
             if found.status_code != 200:
                 return relay(found)
-            return JSONResponse(about(found.json(), config.documents.links))
+            contents = sections(outline.json()) if outline.status_code == 200 else []
+            return JSONResponse(
+                about(found.json(), config.documents.links) | {"sections": contents}
+            )
         return relay(
             await request.app.state.core.get(
                 path, params={"pages": str(page)}, headers=await bearer(request)
@@ -651,6 +657,7 @@ def listing(
 def about(document: dict[str, Any], links: list[str]) -> dict[str, Any]:
     """What the source panel needs to know of a document besides a page."""
     paged = bool(document.get("pages"))
+    abstract = (document.get("metadata") or {}).get("abstract")
     return {
         **{k: document.get(k) for k in ("collection", "doc_id", "title", "version", "rights")},
         "url": web_address(links, document.get("source")),
@@ -658,7 +665,32 @@ def about(document: dict[str, Any], links: list[str]) -> dict[str, Any]:
         "paged": paged,
         "reference": reference(document),
         "text": None if paged else document.get("text"),
+        "abstract": abstract if isinstance(abstract, str) and abstract.strip() else None,
     }
+
+
+def sections(outline: dict[str, Any]) -> list[dict[str, Any]]:
+    """The headings of a document in one list, without its title, each with its place."""
+    found: list[dict[str, Any]] = []
+
+    def add(nodes: Any, depth: int) -> None:
+        for node in nodes if isinstance(nodes, list) else []:
+            pages = node.get("pages")
+            found.append(
+                {
+                    "title": str(node["title"]),
+                    "depth": depth,
+                    "line": node["lines"][0],
+                    "page": pages[0] if pages else None,
+                }
+            )
+            add(node.get("children"), depth + 1)
+
+    roots = outline.get("sections") or []
+    add(roots, 0)
+    if len(roots) == 1 and len(found) > 1:  # the title of the document
+        found = [{**s, "depth": s["depth"] - 1} for s in found[1:]]
+    return found
 
 
 def web_address(links: list[str], source: Any) -> str | None:

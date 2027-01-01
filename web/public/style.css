@@ -50,6 +50,11 @@ aside{width:min(46vw,600px);border-inline-start:1px solid var(--line);display:fl
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 16px;border-bottom:1px solid var(--line);font-size:15px}
 .tabs{display:flex;background:var(--fill);border-radius:10px;padding:3px}.tabs :is(button,a){min-height:40px;border-radius:8px;color:var(--soft)}.tabs :is([aria-selected=true],[aria-current]){background:var(--act);color:var(--on);font-weight:600}.tabs button:disabled{opacity:.5;cursor:default}
 .pager{display:flex;align-items:center;margin-inline-start:auto}.pager button{width:44px;padding:0;font-size:22px}.pager button:disabled{opacity:.3}
+.read{flex:1;display:flex;overflow:hidden;position:relative}
+.contents{flex:0 0 300px;overflow:auto;padding:8px 12px 20px;border-inline-end:1px solid var(--line);font-size:15px;background:var(--bg)}.contents>div:first-child{display:flex;align-items:center;justify-content:space-between}.contents>div:first-child button{width:44px;padding:0}
+.contents ul{list-style:none;margin:0;padding:0}.contents li button{display:flex;gap:8px;justify-content:space-between;width:100%;min-height:36px;padding:4px 8px;text-align:start;overflow-wrap:anywhere}.contents li button:hover{background:var(--fill)}.contents i{font-style:normal;color:var(--soft)}.from{color:var(--soft);font-size:13px}
+.finds{display:flex}.finds button{color:var(--act);padding:0 8px}.finds [aria-expanded=true]{font-weight:600}
+@media(max-width:1000px){.contents{position:absolute;inset:0;z-index:3}}
 .doc{flex:1;overflow:auto;overflow-anchor:none;position:relative;padding:20px 16px}
 .sheet{padding-bottom:20px}.sheet::before{content:"Page " attr(data-page);display:block;margin-bottom:8px;border-top:1px solid var(--line);padding-top:4px;text-align:end;font-size:13px;color:var(--soft)}.sheet:first-child::before{border:0}
 .sheet.wait{min-height:80vh}.missing{color:var(--soft)}
