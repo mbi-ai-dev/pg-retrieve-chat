@@ -42,6 +42,7 @@ STATIC = Path(__file__).parent / "static"
 TEST_COOKIE = "pg_retrieve_chat_test"
 COOKIE = "__Host-pg-retrieve-chat"
 LOGIN_COOKIE = "__Host-pg-retrieve-chat-login"
+LEFT_COOKIE = "__Host-pg-retrieve-chat-left"  # on the way back from the service's sign-out
 ID = r"^[A-Za-z0-9_-]{1,100}$"
 COLLECTION = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*")
 DOC_ID = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._:-]*")
@@ -226,7 +227,7 @@ def create_app(config: Config, access: TestMode | str, tracker_token: str = "") 
         return FileResponse(STATIC / "index.html")
 
     if not test:
-        _add_sign_in(app)
+        _add_sign_in(app, config.sign_in.name if config.sign_in else "")
 
     def picture(path: Path) -> Response:
         return FileResponse(path, media_type=PICTURES[path.suffix.lower()])
@@ -518,7 +519,7 @@ def _add_tokens(app: FastAPI, bearer: Callable[[Request], Awaitable[dict[str, st
         return Response(status_code=204) if gone.status_code == 204 else relay(gone)
 
 
-def _add_sign_in(app: FastAPI) -> None:
+def _add_sign_in(app: FastAPI, name: str) -> None:
     def cookie(response: Response, name: str, value: str, seconds: int | None = None) -> None:
         response.set_cookie(
             name, value, max_age=seconds, secure=True, httponly=True, samesite="lax", path="/"
@@ -550,25 +551,52 @@ def _add_sign_in(app: FastAPI) -> None:
 
     @app.post("/auth/logout")
     async def logout(request: Request) -> Response:
-        address = await request.app.state.sign_in.end(request.cookies.get(COOKIE))
-        response = JSONResponse({"address": address})
+        await request.app.state.sign_in.end(request.cookies.get(COOKIE))
+        response = JSONResponse({"address": "/auth/signed-out"})
         response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="lax")
         return response
 
     @app.get("/auth/signed-out")
-    async def bye() -> Response:
-        return plain(200, "You are signed out", "Your conversations are kept.", "Sign in again")
+    async def bye(request: Request) -> Response:
+        """Not back to the sign-in, which would let the user in again without a question."""
+        title, kept = "You are signed out", "Your conversations are kept."
+        if LEFT_COOKIE in request.cookies:  # back from there
+            response = plain(200, title, f"Also at {name}. {kept}", "Sign in again")
+            response.delete_cookie(LEFT_COOKIE, secure=True, httponly=True, samesite="lax")
+            return response
+        text = (
+            f"{kept} You may still be signed in at {name}, as other pages use it too. "
+            "On a computer that others use, sign out there as well."
+        )
+        return plain(200, title, text, "Sign in again", ("/auth/leave", f"Also sign out of {name}"))
+
+    @app.get("/auth/leave")
+    async def leave(request: Request) -> Response:
+        address = await request.app.state.sign_in.leave()
+        if address is None:
+            raise SignInError(f"Signing out of {name} is not possible from here.")
+        response = RedirectResponse(address, 303)
+        cookie(response, LEFT_COOKIE, "1", 300)
+        return response
 
 
-def plain(status: int, title: str, text: str, again: str = "Try again") -> Response:
-    """A small page outside the chat."""
+def plain(
+    status: int,
+    title: str,
+    text: str,
+    again: str = "Try again",
+    also: tuple[str, str] | None = None,
+) -> Response:
+    """A small page outside the chat; `also` is a second link, with its address and its text."""
+    second = f' <a href="{html.escape(also[0])}">{html.escape(also[1])}</a>' if also else ""
     return HTMLResponse(
         '<!DOCTYPE html><html lang="en"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>{html.escape(title)}</title><link rel="stylesheet" href="/static/style.css">'
         '<link rel="stylesheet" href="/static/brand/theme.css">'
         f'<body class="plain"><main><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>'
-        f'<p><a class="go" href="/auth/login">{html.escape(again)}</a></p></main></body></html>',
+        f'<p><a class="go" href="/auth/login">{html.escape(again)}</a>{second}</p>'
+        "</main></body></html>",
         status,
     )
 

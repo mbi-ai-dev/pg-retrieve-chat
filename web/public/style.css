@@ -80,7 +80,7 @@ dialog input{width:100%;height:44px;border:1px solid var(--soft);border-radius:8
 td .math{white-space:nowrap}
 @media(hover:hover){#nav .dots{display:none}#nav li:hover .dots,#nav li:focus-within .dots,#nav li.on .dots{display:block}}
 #user{display:flex;align-items:center;gap:8px;border-top:1px solid #ffffff30;padding:8px 0 0 8px}#user span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.plain{overflow:auto}.plain main{display:block;height:auto;max-width:560px;margin:12vh auto;padding:0 16px}a.go{display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none}
+.plain{overflow:auto}.plain main{display:block;height:auto;max-width:560px;margin:12vh auto;padding:0 16px}a.go{display:inline-block;margin-inline-end:16px;padding:10px 16px;border-radius:8px;text-decoration:none}
 #brand{display:flex;align-items:center;gap:12px;margin:0 8px 8px}#brand p{margin:2px 0 0;font-size:13px;line-height:1.35;color:#cfe0e3}#brand p:empty{display:none}
 #logo{flex:none;max-width:88px;max-height:48px}
 .eg .name{margin:0;color:var(--soft)}@media(min-width:1181px){.eg .name{display:none}}

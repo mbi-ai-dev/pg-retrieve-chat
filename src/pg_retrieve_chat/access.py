@@ -191,19 +191,25 @@ class SignIn:
             session.refresh = body.get("refresh_token", session.refresh)
             return str(session.access)
 
-    async def end(self, key: str | None) -> str:
-        """End a session; the address where the user can sign out of the service as well."""
+    async def end(self, key: str | None) -> None:
+        """End a session here. The user stays signed in at the service."""
         session = self.sessions.pop(key or "", None)
-        service = await self.service()
-        if session and session.refresh and "revocation_endpoint" in service:
-            data = {"token": session.refresh, "token_type_hint": "refresh_token"}
-            try:
+        if not session or not session.refresh:
+            return
+        data = {"token": session.refresh, "token_type_hint": "refresh_token"}
+        try:
+            service = await self.service()
+            if "revocation_endpoint" in service:
                 await self.client.post(service["revocation_endpoint"], data=data | self._client())
-            except httpx2.HTTPError as exc:  # it is forgotten here in any case
-                log.warning("a sign-in was not revoked: %s", type(exc).__name__)
+        except (httpx2.HTTPError, SignInError) as exc:  # it is forgotten here in any case
+            log.warning("a sign-in was not revoked: %s", type(exc).__name__)
+
+    async def leave(self) -> str | None:
+        """The address where the user can sign out of the service itself, if it has one."""
+        service = await self.service()
         back = f"{self.public_url}/auth/signed-out"
         if "end_session_endpoint" not in service:
-            return back
+            return None
         # without `id_token_hint`: that token would have to pass through the browser
         query = {"client_id": self.config.client_id, "post_logout_redirect_uri": back}
         return f"{service['end_session_endpoint']}?{urlencode(query)}"
