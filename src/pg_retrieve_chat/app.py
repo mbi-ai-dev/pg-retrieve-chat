@@ -246,6 +246,7 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
                 "pdf_sites": config.pdf_sites,
                 "library_access": [a.model_dump() for a in config.library_access],
                 "open_rights": config.open_rights,
+                "filters": [f.model_dump() for f in config.documents.filters],
             }
         )
 
@@ -303,13 +304,58 @@ def create_app(config: Config, access: TestMode | str) -> FastAPI:
             events(answer), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"}
         )
 
+    @app.get("/chat/collections")
+    async def collections(request: Request) -> Response:
+        found = await request.app.state.core.get(
+            "/v1/collections", params={"detail": "true"}, headers=await bearer(request)
+        )
+        if found.status_code != 200:
+            return relay(found)
+        return JSONResponse(
+            {
+                "collections": [
+                    {
+                        "name": c["name"],
+                        "description": c.get("description") or "",
+                        "documents": c["documents"],
+                        "fields": {n: f["type"] for n, f in c["fields"].items()},
+                    }
+                    for c in found.json()["collections"]
+                ]
+            }
+        )
+
+    @app.get("/chat/documents")
+    async def documents(request: Request) -> Response:
+        fields = [f.field for f in config.documents.filters]
+        body, folder = listing(request.query_params.multi_items(), fields)
+        headers = await bearer(request)
+        core: httpx2.AsyncClient = request.app.state.core
+        if folder:
+            readable = await core.get("/v1/collections", headers=headers)
+            if readable.status_code != 200:
+                return relay(readable)
+            names = [c["name"] for c in readable.json()["collections"]]
+            body["collections"] = [n for n in names if f"{n}/".startswith(f"{folder}/")]
+            if not body["collections"]:
+                raise HTTPException(404, "There is no such folder.")
+        return relay(await core.post("/v1/documents:list", json=body, headers=headers))
+
     @app.get("/chat/documents/{collection:path}/{doc_id}")
     async def document(
-        request: Request, collection: str, doc_id: str, page: Annotated[int, Query(ge=1)]
+        request: Request,
+        collection: str,
+        doc_id: str,
+        page: Annotated[int | None, Query(ge=1)] = None,
     ) -> Response:
         if not COLLECTION.fullmatch(collection) or not DOC_ID.fullmatch(doc_id):
             raise HTTPException(404, "There is no such document.")
         path = f"/v1/collections/{collection}/documents/{doc_id}"
+        if page is None:
+            found = await request.app.state.core.get(path, headers=await bearer(request))
+            if found.status_code != 200:
+                return relay(found)
+            return JSONResponse(about(found.json(), config.documents.links))
         return relay(
             await request.app.state.core.get(
                 path, params={"pages": str(page)}, headers=await bearer(request)
@@ -378,6 +424,59 @@ def checked(conversation: str) -> str:
     if not re.fullmatch(ID, conversation):
         raise HTTPException(404, "There is no such conversation.")
     return conversation
+
+
+def listing(given: list[tuple[str, str]], fields: list[str]) -> tuple[dict[str, Any], str]:
+    """The core's request for a list of documents, from the page's; and the folder."""
+    values = dict(given)
+    filters: dict[str, Any] = {}
+    body: dict[str, Any] = {"limit": 50, "filters": filters, "sort": "title"}
+    if len(values) < len(given) or any(not v or len(v) > 1000 for v in values.values()):
+        raise HTTPException(422, "Each part of the request once, and none empty.")
+    folder = values.pop("folder", "")
+    if folder and not COLLECTION.fullmatch(folder):
+        raise HTTPException(404, "There is no such folder.")
+    if "cursor" in values:
+        body["cursor"] = values.pop("cursor")
+    if "sort" in values:
+        body["sort"] = values.pop("sort")
+        if body["sort"].removeprefix("-") not in ("title", *fields):
+            raise HTTPException(422, "The list cannot be sorted by this.")
+    for name, value in values.items():
+        field, _, end = name.partition(".")
+        if name in ("title", *fields):
+            filters[name] = value
+        elif field in fields and end in ("from", "to") and isinstance(filters.get(field, {}), dict):
+            number = re.fullmatch(r"-?[0-9]{1,9}", value)  # else a date
+            filters.setdefault(field, {})[end] = int(value) if number else value
+        else:
+            raise HTTPException(422, "The list cannot be filtered by this.")
+    return body, folder
+
+
+def about(document: dict[str, Any], links: list[str]) -> dict[str, Any]:
+    """What the source panel needs to open a document that no citation points to."""
+    paged = bool(document.get("pages"))
+    return {
+        **{k: document.get(k) for k in ("collection", "doc_id", "title", "version", "rights")},
+        "url": web_address(links, document.get("source")),
+        "total_pages": document.get("n_pages") if paged else None,
+        "paged": paged,
+        "text": None if paged else document.get("text"),
+    }
+
+
+def web_address(links: list[str], source: Any) -> str | None:
+    """The first template whose fields `source` has, if it gives a web address."""
+    if not isinstance(source, dict):
+        return None
+    values = {k: str(v) for k, v in source.items() if isinstance(v, str | int) and str(v)}
+    for template in links:
+        if all(name in values for name in re.findall(r"\{(\w+)\}", template)):
+            address = re.sub(r"\{(\w+)\}", lambda m: values[m[1]], template)
+            if address.startswith(("https://", "http://")):
+                return address
+    return None
 
 
 async def events(answer: httpx2.Response) -> AsyncIterator[bytes]:

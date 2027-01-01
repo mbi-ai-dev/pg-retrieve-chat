@@ -12,9 +12,22 @@ export interface Session {
   pdf_sites: string[];
   library_access: { label: string; template: string; hint?: string }[];
   open_rights: string[];
+  filters: Filter[];
+}
+/** A field to filter the list of documents by. */
+export interface Filter { field: string; label: string; values: string[] }
+export interface Collection { name: string; description: string; documents: number; fields: Record<string, string> }
+export interface Listed {
+  collection: string; doc_id: string; title: string | null; summary?: string | null;
+  fields?: Record<string, string | number | (string | number)[] | null>;
+}
+/** A document that no citation points to. */
+interface About {
+  collection: string; doc_id: string; title: string | null; version: string | null; rights: string | null;
+  url: string | null; total_pages: number | null; paged: boolean; text: string | null;
 }
 export interface Conversation { id: string; metadata?: { title?: string } }
-interface Listed<T> { data: T[]; has_more: boolean; last_id?: string }
+interface Paged<T> { data: T[]; has_more: boolean; last_id?: string }
 
 /** Where a citation points to, as the agent gives it. */
 export interface Source {
@@ -84,17 +97,25 @@ const part = encodeURIComponent;
 export const session = () => json<Session>("GET", "/chat/session");
 export const signOut = () => json<{ address: string }>("POST", "/auth/logout", {});
 export const conversations = (after?: string) =>
-  json<Listed<Conversation>>("GET", "/chat/conversations" + (after ? `?after=${part(after)}` : ""));
+  json<Paged<Conversation>>("GET", "/chat/conversations" + (after ? `?after=${part(after)}` : ""));
 export const rename = (id: string, title: string) =>
   json<Partial<Conversation>>("POST", `/chat/conversations/${part(id)}`, { title });
 export const remove = (id: string) => json("DELETE", `/chat/conversations/${part(id)}`);
 export const page = (collection: string, doc: string, number: number) =>
-  json<TextPage>("GET", `/chat/documents/${collection.split("/").map(part).join("/")}/${part(doc)}?page=${number}`);
+  json<TextPage>("GET", `${documentPath(collection, doc)}?page=${number}`);
+
+const documentPath = (collection: string, doc: string) =>
+  `/chat/documents/${collection.split("/").map(part).join("/")}/${part(doc)}`;
+export const collections = async () =>
+  (await json<{ collections: Collection[] }>("GET", "/chat/collections")).collections;
+export const documents = (wanted: Record<string, string>) =>
+  json<{ documents: Listed[]; next: string | null }>("GET", `/chat/documents?${new URLSearchParams(wanted)}`);
+export const about = (collection: string, doc: string) => json<About>("GET", documentPath(collection, doc));
 
 export async function items(id: string): Promise<Item[]> {
   const all: Item[] = [];
   for (let after = ""; ;) {
-    const found = await json<Listed<Item>>("GET", `/chat/conversations/${part(id)}/items${after && `?after=${part(after)}`}`);
+    const found = await json<Paged<Item>>("GET", `/chat/conversations/${part(id)}/items${after && `?after=${part(after)}`}`);
     all.push(...found.data);
     if (!found.has_more || !found.last_id) return all;
     after = found.last_id;

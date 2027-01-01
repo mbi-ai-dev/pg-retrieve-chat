@@ -125,6 +125,29 @@ class LibraryAccess(Section):
     hint: str = ""
 
 
+class DocumentFilter(Section):
+    """A field of the documents to filter and sort the list by."""
+
+    field: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    label: str
+    values: list[str] = []
+    """To choose from; everybody who can sign in sees them."""
+
+
+class DocumentsConfig(Section):
+    filters: list[DocumentFilter] = []
+    links: list[str] = ["{url}"]
+    """Templates over a document's `source`, as the agent's `citations.links`."""
+
+    @field_validator("filters")
+    @classmethod
+    def _distinct(cls, value: list[DocumentFilter]) -> list[DocumentFilter]:
+        names = [f.field for f in value] + ["title", "folder", "sort", "cursor"]
+        if len(set(names)) < len(names):
+            raise ValueError("a field twice, or one of title, folder, sort and cursor")
+        return value
+
+
 class Config(Section):
     server: ServerConfig = ServerConfig()
     agent: ServiceConfig
@@ -135,6 +158,7 @@ class Config(Section):
     page: PageConfig = PageConfig()
     pdf_sites: list[Annotated[str, AfterValidator(_pdf_site)]] = []
     library_access: list[LibraryAccess] = []
+    documents: DocumentsConfig = DocumentsConfig()
     open_rights: list[str] = []
 
     @model_validator(mode="after")

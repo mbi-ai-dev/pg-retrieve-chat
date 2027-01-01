@@ -37,7 +37,13 @@ class Services:
     text: str = "The mass is 12.4 kg [s1]."
     items: list[Any] = field(default_factory=list)
     chats: list[Any] = field(default_factory=list)
-    collections: list[Any] = field(default_factory=lambda: [{"name": "papers/widgets"}])
+    collections: list[Any] = field(
+        default_factory=lambda: [
+            collection("papers/widgets", 3),
+            collection("papers/gadgets", 60),
+            collection("wiki", 1, {"title": "text"}),
+        ]
+    )
 
     def app(self) -> FastAPI:
         app = FastAPI()
@@ -52,11 +58,15 @@ class Services:
 
         @app.api_route("/{path:path}", methods=["GET", "POST", "DELETE"])
         async def other(request: Request, path: str) -> Any:
-            await self.record(request)
+            body = await self.record(request)
             if path == "v1/models":
                 return {"data": [{"id": "widgets"}]}
             if path == "v1/collections":
                 return {"collections": self.collections}
+            if path == "v1/documents:list":
+                return self.listed(body)
+            if "documents/" in path and "pages" not in request.query_params:
+                return record_of(path)
             if "documents/" in path:
                 return page_of(path, int(request.query_params["pages"]))
             if self.items and path.endswith("/items"):
@@ -66,6 +76,22 @@ class Services:
             return {"path": path, "query": dict(request.query_params)}
 
         return app
+
+    def listed(self, body: Any) -> Any:
+        """Documents in pages of 50; the title filter and the collections count, as in the core."""
+        names = body.get("collections") or [c["name"] for c in self.collections]
+        found = [
+            {"collection": c["name"], "doc_id": f"d{n}", "title": f"Paper {n} on $\\alpha$",
+             "summary": "<b>Short</b>" if n == 1 else None, "fields": {"year": 1990 + n % 10}}
+            for c in self.collections if c["name"] in names
+            for n in range(1, c["documents"] + 1)
+        ]  # fmt: skip
+        words = body["filters"].get("title", "").lower()
+        found = [d for d in found if words in d["title"].lower()]
+        start = int(body.get("cursor", "0"))
+        end = start + body["limit"]
+        more = str(end) if end < len(found) else None
+        return {"documents": found[start:end], "next": more}
 
     async def record(self, request: Request) -> Any:
         body = json.loads(await request.body() or "null")
@@ -87,6 +113,25 @@ class Services:
         finally:
             if question == "slow":
                 self.left.set()
+
+
+def collection(name: str, documents: int, fields: dict[str, str] | None = None) -> dict[str, Any]:
+    types = fields or {"title": "text", "year": "int", "kind": "keyword"}
+    return {
+        "name": name,
+        "documents": documents,
+        "fields": {n: {"type": t} for n, t in types.items()},
+    }
+
+
+def record_of(path: str) -> Any:
+    name, doc = path.removeprefix("v1/collections/").split("/documents/")
+    paged = name != "wiki"
+    return {
+        "collection": name, "doc_id": doc, "title": f"The record of {doc}", "version": "v1",
+        "metadata": {"internal": "secret"}, "source": {"url": f"https://papers.example.org/pdf/{doc}"},
+        "pages": [[1, 0]] if paged else None, "n_pages": 4, "text": "# Whole\n\nAll of it.",
+    }  # fmt: skip
 
 
 def page_of(path: str, number: int) -> Any:
@@ -165,6 +210,12 @@ def configuration(url: str) -> Config:
         {
             "agent": {"url": url},
             "core": {"url": url},
+            "documents": {
+                "filters": [
+                    {"field": "year", "label": "Year"},
+                    {"field": "kind", "label": "Kind", "values": ["note", "thesis"]},
+                ]
+            },
             "pdf_sites": ["https://papers.example.org/pdf/"],
             "library_access": [
                 {"label": "Library", "template": "https://proxy.example.org/login?url={url}"}

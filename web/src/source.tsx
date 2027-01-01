@@ -1,7 +1,7 @@
 // The source panel (docs/spec.md 3.1): a page as text or as PDF, or the ways to get it.
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Title } from "./answer";
 import * as api from "./api";
 import type { Session, Source } from "./api";
@@ -10,7 +10,14 @@ import { render } from "./render";
 const VIEW = "pg-retrieve-chat.view";
 
 /** A source to show; `sentence` is the text it was cited for. A new object opens it anew. */
-export interface Shown { source: Source; sentence: string }
+export interface Shown {
+  source: Source;
+  sentence: string;
+  /** The number of pages, where it is known from the start. */
+  total?: number | null;
+  /** The whole text of a document without pages. */
+  whole?: string | null;
+}
 
 type Content =
   | { kind: "loading" }
@@ -31,11 +38,14 @@ function savedView(): "text" | "pdf" {
 }
 
 /** Shows one source. Give it a new `key` for each `shown`, so that it starts at the cited page. */
-export function SourcePanel({ shown, settings, close }: { shown: Shown; settings: Session; close: () => void }) {
-  const { source, sentence } = shown;
+export function SourcePanel({ shown, settings, close, hidden }: {
+  shown: Shown; settings: Session; close: () => void; hidden: boolean;
+}) {
+  const { source, sentence, whole } = shown;
+  const id = useId(); // each tab of the page can have its own panel
   const [first, last] = source.pages ?? [null, null];
   const [page, setPage] = useState(first);
-  const [total, setTotal] = useState<number | null>(null);
+  const [total, setTotal] = useState<number | null>(shown.total ?? null);
   const [view, setView] = useState(savedView);
   const [content, setContent] = useState<Content>({ kind: "loading" });
   const box = useRef<HTMLDivElement>(null);
@@ -47,6 +57,7 @@ export function SourcePanel({ shown, settings, close }: { shown: Shown; settings
     let current = true; // answers that arrive after the user moved on are dropped
     const put = (next: Content) => { if (current) setContent(next); };
     const load = async () => {
+      if (page === null && whole) return put({ kind: "text", box: render(clean(whole, 1)), first: 1 });
       if (page === null) return put({ kind: "elsewhere", why: "The page in the document is not known." });
       put({ kind: "loading" });
       try {
@@ -74,7 +85,7 @@ export function SourcePanel({ shown, settings, close }: { shown: Shown; settings
     };
     void load();
     return () => { current = false; };
-  }, [source, page, asPdf, pdf, last]);
+  }, [source, page, asPdf, pdf, last, whole]);
 
   useLayoutEffect(() => {
     const at = box.current;
@@ -95,35 +106,35 @@ export function SourcePanel({ shown, settings, close }: { shown: Shown; settings
   const url = webUrl(source);
 
   return (
-    <aside id="side" aria-label="Source">
+    <aside className="side" aria-label="Source" hidden={hidden}>
       <div className="top">
         <div>
           <Title as="h2" text={source.title || source.doc_id} />
-          <button type="button" id="close" aria-label="Close source" onClick={close}>✕</button>
+          <button type="button" className="close" aria-label="Close source" onClick={close}>✕</button>
         </div>
-        <p id="doc-place">{where}</p>
+        <p className="doc-place">{where}</p>
       </div>
       <div className="bar">
         <div className="tabs" role="tablist">
-          <button type="button" role="tab" id="tab-text" aria-controls="doc" aria-selected={!asPdf}
+          <button type="button" role="tab" className="tab-text" aria-controls={id} aria-selected={!asPdf}
             onClick={() => choose("text")}>Text</button>
-          <button type="button" role="tab" id="tab-pdf" aria-controls="doc" aria-selected={asPdf}
+          <button type="button" role="tab" className="tab-pdf" aria-controls={id} aria-selected={asPdf}
             disabled={!pdf || page === null} onClick={() => choose("pdf")}>PDF</button>
         </div>
         {url && (
-          <a id="original" target="_blank" rel="noopener noreferrer"
+          <a className="original" target="_blank" rel="noopener noreferrer"
             href={pdf && page ? `${url}#page=${page}` : url}>Open original ↗</a>
         )}
         <div className="pager">
-          <button type="button" id="back" aria-label="Previous page" disabled={page === null || page <= 1}
+          <button type="button" className="back" aria-label="Previous page" disabled={page === null || page <= 1}
             onClick={() => page !== null && setPage(page - 1)}>‹</button>
-          <span id="page">{page === null ? "Page unknown" : `PDF page ${page}${total ? ` of ${total}` : ""}`}</span>
-          <button type="button" id="forward" aria-label="Next page"
+          <span className="page">{page === null ? (whole ? "Whole text" : "Page unknown") : `PDF page ${page}${total ? ` of ${total}` : ""}`}</span>
+          <button type="button" className="forward" aria-label="Next page"
             disabled={page === null || (total !== null && page >= total)}
             onClick={() => page !== null && setPage(page + 1)}>›</button>
         </div>
       </div>
-      <div id="doc" tabIndex={0} ref={box} className={asPdf && content.kind !== "elsewhere" ? "pdf" : ""}>
+      <div id={id} tabIndex={0} ref={box} className={asPdf && content.kind !== "elsewhere" ? "doc pdf" : "doc"}>
         {content.kind === "loading" && <p>Loading …</p>}
         {content.kind === "elsewhere" && (
           <Elsewhere why={content.why} source={source} page={page} settings={settings} />

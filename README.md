@@ -27,6 +27,11 @@ page:
   color: "#307bbf"                    # optional: list, buttons and links in shades of it
   examples: ["What was measured?"]
 pdf_sites: ["https://arxiv.org/pdf/"]
+documents:                            # optional: the Papers tab
+  links: ["{url}"]                    # as citations.links of the agent
+  filters:                            # fields of the profiles in pg-retrieve; everybody sees the values
+    - {field: year, label: Year}
+    - {field: kind, label: Kind, values: [note, thesis]}
 ```
 
 ```sh
