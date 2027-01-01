@@ -152,7 +152,12 @@ async function pdfPage(source, number, box) {
   if (pdf?.url !== url) {
     pdf?.doc.destroy?.();
     pdf = null;
-    const doc = await lib.getDocument({ url, isEvalSupported: false, enableXfa: false }).promise;
+    // Scanned pages and bitmap fonts need the image decoders. The content security policy
+    // allows no WebAssembly, so PDF.js gets its JavaScript versions of them.
+    const decoders = { useWasm: false, wasmUrl: "/static/vendor/wasm/" };
+    const doc = await lib.getDocument({
+      url, isEvalSupported: false, enableXfa: false, ...decoders,
+    }).promise;
     pdf = { url, doc };
   }
   shown.total = pdf.doc.numPages;

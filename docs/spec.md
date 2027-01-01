@@ -271,6 +271,9 @@ make the model write a harmful link.
 - A content security policy allows scripts, styles, fonts and connections from the chat's own
   address only, plus connections to the sites in `pdf_sites`. All libraries are served from
   there.
+- The policy allows no WebAssembly. PDF.js therefore uses the JavaScript versions of its image
+  decoders (CCITT, JBIG2, JPEG 2000), which are slower. Without them, scanned pages and letters
+  of bitmap fonts stay blank, and no error is shown.
 - Changing calls must come from the page itself (`Origin` is checked), in addition to the
   cookie's `SameSite`.
 - Questions, answers and tokens are never logged.
