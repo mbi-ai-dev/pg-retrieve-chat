@@ -61,6 +61,7 @@ export interface Part { type: string; text: string; annotations?: Annotation[] }
 export interface Item {
   type?: string; role?: string; content?: Part[];
   name?: string; server_label?: string; status?: string; arguments?: string; output?: string | null;
+  error?: { content?: unknown } | null;
 }
 export interface Outcome {
   status: string;

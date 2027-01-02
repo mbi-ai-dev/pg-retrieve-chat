@@ -16,6 +16,13 @@ const REASONS: Record<string, string> = {
   max_steps: "The search was ended after many steps. The answer may be incomplete.",
   max_tool_calls: "The search was ended after many steps. The answer may be incomplete.",
 };
+/** Why a tool call failed, by the code its error begins with. */
+const FAILURES: Record<string, string> = {
+  no_section: "no such section", no_page: "no such page", no_pages: "it has no page numbers",
+  out_of_range: "no such lines", not_found: "not found", ambiguous: "it is in several collections",
+  superseded: "replaced by a newer version", invalid: "the request was not valid",
+  unavailable: "the server did not answer", refused: "too many calls for one answer",
+};
 
 export type Show = (source: Source, sentence: string) => void;
 
@@ -91,10 +98,30 @@ export class Turn {
 // what the items say ----------------------------------------------------------------------
 
 interface Asked { vec?: string | string[]; lex?: string | string[]; query?: string }
+interface Wanted { doc_id?: unknown; section?: unknown; pages?: unknown }
 interface Got { title?: string; heading_path?: string[] }
 
 function parse<T extends object>(text: string | null | undefined): Partial<T> {
   try { return (JSON.parse(text || "null") as T | null) ?? {}; } catch { return {}; }
+}
+
+/** What a read asked for. The model wrote it, so anything may be in there. */
+function wanted(item: Item): string {
+  const { doc_id: doc, section, pages } = parse<Wanted>(item.arguments);
+  if (typeof doc !== "string" || !doc) return "Reading";
+  const { from, to } = (pages ?? {}) as { from?: unknown; to?: unknown };
+  const where = typeof section === "string" || typeof section === "number" || Array.isArray(section)
+    ? `, section ${[section].flat().join(", ")}`
+    : typeof from !== "number" ? ""
+      : typeof to === "number" && to !== from ? `, pages ${from}–${to}` : `, page ${from}`;
+  return `Reading ${doc}${where}`;
+}
+
+function failure(item: Item): string {
+  const said = item.error?.content;
+  const code = typeof said === "string" ? /^[a-z_]+(?=:)/.exec(said)?.[0] : undefined;
+  const why = code && Object.hasOwn(FAILURES, code) ? FAILURES[code] : undefined;
+  return why ? ` (failed: ${why})` : " (failed)";
 }
 
 function stepText(item: Item): string {
@@ -106,14 +133,14 @@ function stepText(item: Item): string {
   if (name === "get_chunk" || name === "get_document") {
     const got = parse<Got>(item.output);
     const section = (got.heading_path || []).at(-1);
-    return got.title ? `Read: ${got.title}${section ? `, ${section}` : ""}` : "Reading";
+    return got.title ? `Read: ${got.title}${section ? `, ${section}` : ""}` : wanted(item);
   }
   return NAMES[name] ?? `Asked ${item.server_label}: ${name}`;
 }
 
 function Step({ item }: { item: Item }) {
   const failed = item.status === "failed";
-  return <li className={failed ? "failed" : ""}>{stepText(item)}{failed && " (failed)"}</li>;
+  return <li className={failed ? "failed" : ""}>{stepText(item)}{failed && failure(item)}</li>;
 }
 
 const place = (s: Source) => {
