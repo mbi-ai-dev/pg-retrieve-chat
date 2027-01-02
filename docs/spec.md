@@ -43,7 +43,9 @@ browser ──── chat server ────► agent ────► core
 - **Question and answer:** the answer appears while it is written, with Markdown, tables and
   formulas. A button stops it. What was written until then stays.
 - **Steps:** one line per tool call, such as "Searched: bottom flux asymmetry", folded away
-  when the answer begins. A failed step is shown as failed.
+  when the answer begins. A failed step is shown as failed, with what was to be read and
+  the reason, such as "Reading ins1234, section 7.2 (failed: no such section)". The reason is the
+  page's own wording for the error code; the text of the error is not shown.
 - **Sources:** a citation is a small number in the text; the same source has the same number
   throughout an answer. Selecting it opens the source panel (3.1). Below the answer is the
   list of its sources.

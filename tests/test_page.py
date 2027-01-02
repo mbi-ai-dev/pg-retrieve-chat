@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import KEY, SCAN, Services, configuration, serve
@@ -65,6 +67,38 @@ def pdf_of_pictures() -> bytes:
 def ask(page: Page, question: str = "page: x") -> None:
     page.fill("#ask", question)
     page.keyboard.press("Enter")
+
+
+def test_a_failed_step_says_what_and_why(page: Page) -> None:
+    def read(arguments: str, error: str | None) -> dict[str, Any]:
+        return {
+            "type": "mcp_call", "server_label": "core", "name": "get_document",
+            "status": "failed", "arguments": arguments, "output": None,
+            "error": {"type": "mcp_tool_execution_error", "content": error},
+        }  # fmt: skip
+
+    section = '{"doc_id": "ins1", "section": ["7.2", "8.5"]}'
+    steps = [
+        read(section, 'no_section: no section <b>7.2</b> {"available": ["1"]}'),
+        read('{"doc_id": "ins1", "pages": {"from": 3, "to": 4}}', "no_page: no page 3"),
+        read('{"doc_id": "<img src=x>", "section": 7.1}', "constructor: secret words"),
+        read("not JSON", None),
+    ]
+    body = {"status": "completed", "output": steps}
+    event = {"type": "response.completed", "response": body}
+    page.route(
+        "**/chat/responses",
+        lambda route: route.fulfill(
+            content_type="text/event-stream", body=f"data: {json.dumps(event)}\n\n"
+        ),
+    )
+    ask(page)
+    expect(page.locator(".a li.failed")).to_have_text([
+        "Reading ins1, section 7.2, 8.5 (failed: no such section)",
+        "Reading ins1, pages 3\N{EN DASH}4 (failed: no such page)",
+        "Reading <img src=x>, section 7.1 (failed)",
+        "Reading (failed)",
+    ])  # fmt: skip
 
 
 def test_a_question_an_answer_and_its_source(page: Page) -> None:
