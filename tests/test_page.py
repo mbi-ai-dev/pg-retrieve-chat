@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from conftest import KEY, SCAN, Services, configuration, serve
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Locator, Page, expect
 
 from pg_retrieve_chat.access import TestMode
 from pg_retrieve_chat.app import create_app
@@ -54,6 +54,22 @@ def pdf_of_pictures() -> bytes:
         b"<</Length %d>>stream\n%s\nendstream" % (len(content), content),
         b"<<%s/Filter/JPXDecode/Length %d>>stream\n%s\nendstream" % (picture, len(jpx), jpx),
     ]
+    return pdf_of(objects)
+
+
+def pdf_of_pages(count: int) -> bytes:
+    """Empty pages, each twice as high as wide."""
+    kids = b" ".join(b"%d 0 R" % (n + 3) for n in range(count))
+    return pdf_of(
+        [
+            b"<</Type/Catalog/Pages 2 0 R>>",
+            b"<</Type/Pages/Kids[%s]/Count %d>>" % (kids, count),
+            *[b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 200]>>"] * count,
+        ]
+    )
+
+
+def pdf_of(objects: list[bytes]) -> bytes:
     pdf, places = b"%PDF-1.5\n", []
     for number, body in enumerate(objects, 1):
         places.append(len(pdf))
@@ -62,6 +78,11 @@ def pdf_of_pictures() -> bytes:
     size = len(objects) + 1
     end = b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (size, len(pdf))
     return pdf + b"xref\n0 %d\n0000000000 65535 f \n%s%s" % (size, table, end)
+
+
+def at_page(pager: Locator, number: int, total: int = 4) -> None:
+    expect(pager.locator("input")).to_have_value(str(number))
+    expect(pager).to_contain_text(f"of {total}")
 
 
 def ask(page: Page, question: str = "page: x") -> None:
@@ -109,11 +130,11 @@ def test_a_question_an_answer_and_its_source(page: Page) -> None:
     expect(page.locator(".src .katex")).to_have_count(1)  # the formula in the title
     page.click(".a .c")
     expect(page.locator(".side .doc .lit")).to_have_text("The Alpha widget has a mass of 12.4 kg.")
-    expect(page.locator(".side .page")).to_have_text("Page 3 of 4")
+    at_page(page.locator(".side .page"), 3)
     expect(page.locator(".side .tab-pdf")).to_be_disabled()  # the link is not a PDF we may load
     page.click(".side .forward")
     expect(page.locator(".side .doc")).to_contain_text("This is page 4.")
-    expect(page.locator(".side .page")).to_have_text("Page 4 of 4")
+    at_page(page.locator(".side .page"), 4)
     expect(page.locator(".side .forward")).to_be_disabled()
 
 
@@ -157,7 +178,7 @@ def test_sources_without_a_page(page: Page, services: Services) -> None:
     page.click("#to-chat")
     page.click(".src button >> nth=1")  # one with pages
     side = page.locator(".side:visible")
-    expect(side.locator(".page")).to_have_text("Page 1 of 4")
+    at_page(side.locator(".page"), 1)
     expect(side.locator(".doc-place")).to_contain_text("The cited page is not known")
     expect(side.locator(".doc")).to_contain_text("This is page 1.")
     expect(side.locator(".tab-pdf")).to_be_enabled()  # the citation had no address
@@ -327,7 +348,7 @@ def test_opening_papers(page: Page) -> None:
     panel = page.locator("main .side:visible")
     expect(page.locator("#nav")).to_be_hidden()
     expect(panel.locator("h2")).to_have_text("The record of d2")
-    expect(panel.locator(".page")).to_have_text("Page 1 of 4")
+    at_page(panel.locator(".page"), 1)
     expect(panel.locator(".doc")).to_contain_text("This is page 1.")
     expect(panel.locator(".lit")).to_have_count(0)
     expect(panel.locator(".tab-pdf")).to_be_enabled()
@@ -341,19 +362,117 @@ def test_opening_papers(page: Page) -> None:
     expect(page.locator("#opened li")).to_have_count(2)
 
 
+def test_scrolling_through_the_pages(page: Page, services: Services) -> None:
+    """Pages load when they come near, and what is read does not move when those above do."""
+    page.goto(page.url.split("#")[0] + "#/paper/papers/long?page=30")
+    panel = page.locator("main .side:visible")
+    doc, field = panel.locator(".doc"), panel.locator(".page input")
+
+    def sheet(n: int) -> Locator:
+        return panel.locator(f".sheet[data-page='{n}']")
+
+    def at_the_top(n: int) -> None:
+        """Also after the pages above it got their height, which takes a moment."""
+        page.wait_for_function(
+            """(n) => {
+                const sheet = document.querySelector(`.side:not([hidden]) [data-page="${n}"]`);
+                const top = sheet.closest(".doc").getBoundingClientRect().top;
+                return Math.abs(sheet.getBoundingClientRect().top - top) < 3;
+            }""",
+            arg=n,
+        )
+
+    at_page(panel.locator(".page"), 30, 60)
+    expect(sheet(29)).to_contain_text("This is page 29.")  # above it, without being asked for
+    expect(sheet(31)).to_contain_text("This is page 31.")
+    at_the_top(30)
+    asked = {c[1] for c in services.calls if "/documents/long" in c[1]}
+    assert asked
+    expect(sheet(45)).to_have_text("")  # far away
+
+    doc.hover()
+    page.mouse.wheel(0, 3000)
+    expect(field).not_to_have_value("30")
+    page.wait_for_function("() => /page=3[1-9]$/.test(location.hash)")
+    now = int(field.input_value())
+    expect(sheet(now)).to_contain_text(f"This is page {now}.")
+
+    field.fill("50")
+    field.press("Enter")
+    at_page(panel.locator(".page"), 50, 60)
+    expect(sheet(50)).to_contain_text("This is page 50.")
+    expect(sheet(49)).to_contain_text("This is page 49.")
+    at_the_top(50)
+    page.wait_for_function("() => location.hash.endsWith('page=50')")
+
+    for typed, shown in (("999", 60), ("0", 60), ("", 60), ("1", 1)):
+        field.fill(typed)
+        field.press("Enter")
+        at_page(panel.locator(".page"), shown, 60)
+    expect(panel.locator(".back")).to_be_disabled()
+    field.fill("7")
+    field.press("Escape")
+    at_page(panel.locator(".page"), 1, 60)
+
+    doc.focus()
+    page.keyboard.press("End")
+    at_page(panel.locator(".page"), 60, 60)
+
+    field.fill("20")
+    field.press("Enter")
+    expect(sheet(20)).to_contain_text("This is page 20.")
+    page.click("#to-chat")
+    page.go_back()  # the place is kept while another tab is shown
+    at_page(panel.locator(".page"), 20, 60)
+    at_the_top(20)
+
+
+def test_scrolling_through_a_pdf(browser: Browser, chat: str) -> None:
+    page = browser.new_page(viewport={"width": 1000, "height": 700})
+    page.set_default_timeout(10_000)
+    page.route(
+        "https://papers.example.org/pdf/long",
+        lambda route: route.fulfill(
+            body=pdf_of_pages(60),
+            content_type="application/pdf",
+            headers={"access-control-allow-origin": "*"},
+        ),
+    )
+    page.goto(f"{chat}/?key={KEY}")
+    expect(page.locator(".eg h2")).to_be_visible()
+    page.goto(f"{chat}/#/paper/papers/long?page=30")
+    at_page(page.locator(".side .page"), 30, 60)
+    page.click(".side .tab-pdf")  # the other view begins at the same page
+    for n in (30, 29):
+        expect(page.locator(f".sheet[data-page='{n}'] canvas")).to_be_visible()
+    at_page(page.locator(".side .page"), 30, 60)
+    for n in range(32, 60, 3):
+        page.locator(".page input").fill(str(n))
+        page.keyboard.press("Enter")
+        expect(page.locator(f".sheet[data-page='{n}'] canvas")).to_be_visible()
+    assert page.locator(".side canvas").count() <= 15  # drawn pages need much memory
+    page.locator(".page input").fill("30")
+    page.keyboard.press("Enter")
+    expect(page.locator(".sheet[data-page='30'] canvas")).to_be_visible()
+    page.click(".side .tab-text")
+    expect(page.locator(".sheet[data-page='30']")).to_contain_text("This is page 30.")
+    at_page(page.locator(".side .page"), 30, 60)
+    page.close()
+
+
 def test_papers_in_tabs(page: Page) -> None:
     tabs, panel = page.locator("#opened li"), page.locator("main .side:visible")
     ask(page)
     page.click(".a .c")  # a source opens in a tab at once
     expect(tabs).to_have_count(1)
     expect(page.locator("aside.side")).to_have_count(0)
-    expect(panel.locator(".page")).to_have_text("Page 3 of 4")
+    at_page(panel.locator(".page"), 3)
     panel.locator(".forward").click()
-    expect(panel.locator(".page")).to_have_text("Page 4 of 4")
+    at_page(panel.locator(".page"), 4)
     page.go_back()
     expect(page.locator("#talk")).to_be_visible()
     page.click(".a .c")  # the same tab, at the cited passage again
-    expect(panel.locator(".page")).to_have_text("Page 3 of 4")
+    at_page(panel.locator(".page"), 3)
     expect(panel.locator(".lit")).to_be_visible()
     expect(tabs).to_have_count(1)
 
@@ -361,22 +480,22 @@ def test_papers_in_tabs(page: Page) -> None:
     page.click("#nav .folders >> text=papers")
     for nth in (1, 2, 1):  # the last is open already
         page.click(f".docs a >> nth={nth}")
-        expect(panel.locator(".page")).to_have_text("Page 1 of 4")
+        at_page(panel.locator(".page"), 1)
         page.click("#to-papers")
     expect(tabs).to_have_count(3)
     tabs.nth(1).locator("a").click()
     panel.locator(".forward").click()
-    expect(panel.locator(".page")).to_have_text("Page 2 of 4")
+    at_page(panel.locator(".page"), 2)
     expect(panel.locator(".doc")).to_contain_text("This is page 2.")
     tabs.nth(2).locator("a").click()
-    expect(panel.locator(".page")).to_have_text("Page 1 of 4")
+    at_page(panel.locator(".page"), 1)
     page.go_back()
-    expect(panel.locator(".page")).to_have_text("Page 2 of 4")
+    at_page(panel.locator(".page"), 2)
     assert page.url.endswith("?page=2")
 
     page.reload()
     expect(tabs).to_have_count(3)
-    expect(panel.locator(".page")).to_have_text("Page 2 of 4")
+    at_page(panel.locator(".page"), 2)
     expect(tabs.nth(2)).to_contain_text(
         "The record of"
     )  # the title, also where it was not shown yet
@@ -406,11 +525,11 @@ def test_a_tab_in_its_own_window(page: Page) -> None:
     ask(page)
     page.click(".a .c")
     page.click(".side .forward")
-    expect(page.locator(".side .page")).to_have_text("Page 4 of 4")
+    at_page(page.locator(".side .page"), 4)
     with page.context.expect_page() as opened:
         page.locator("#opened .detach").click()
     window = opened.value
-    expect(window.locator(".side:visible .page")).to_have_text("Page 4 of 4")
+    at_page(window.locator(".side:visible .page"), 4)
     expect(window.locator("#opened li")).to_have_count(1)
     assert window.evaluate("window.opener") is None
     expect(page.locator("#opened li")).to_have_count(0)  # moved, and the answer is there again
@@ -432,7 +551,7 @@ def test_tabs_keep_their_place(page: Page, services: Services) -> None:
     ask(page)
     page.click(".a .c")
     page.click(".side .forward")
-    expect(page.locator(".side .page")).to_have_text("Page 4 of 4")
+    at_page(page.locator(".side .page"), 4)
     page.click("#to-chat")
     ask(page, "slow")
     expect(page.locator("#go")).to_have_text("Stop")
@@ -441,7 +560,7 @@ def test_tabs_keep_their_place(page: Page, services: Services) -> None:
     page.click("#nav .folders >> text=wiki")
     expect(page.locator(".side:visible")).to_have_count(0)
     page.click("#opened a")
-    expect(page.locator(".side:visible .page")).to_have_text("Page 4 of 4")
+    at_page(page.locator(".side:visible .page"), 4)
     page.click("#to-chat")
     expect(page.locator("#ask")).to_have_value("next")
     expect(page.locator("#go")).to_have_text("Stop")

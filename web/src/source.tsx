@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { Title } from "./answer";
 import * as api from "./api";
 import type { Session, Source } from "./api";
+import { PageNumber, Pages, type GoTo, type Sheet } from "./pages";
 import { render } from "./render";
 import { CopySign } from "./signs";
 
@@ -24,9 +25,11 @@ export interface Shown {
 
 type Content =
   | { kind: "loading" }
-  | { kind: "text"; box: HTMLElement; first: number }
-  | { kind: "pdf"; canvas: HTMLCanvasElement }
+  | { kind: "whole"; box: HTMLElement }
+  | { kind: "pages"; view: "text" | "pdf"; start: number; key: number }
   | { kind: "elsewhere"; why: string };
+
+const DRAWN = 12; // pages of a PDF that stay drawn
 
 const pdfUrl = (s: Source, sites: string[]) =>
   s.url && sites.some((site) => s.url?.startsWith(site)) ? s.url : null;
@@ -66,8 +69,8 @@ export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
   [shown.about, source]);
   const [address, setAddress] = useState(source.url); // a citation can lack it
   const pdf = pdfUrl({ ...source, url: address }, settings.pdf_sites);
-  const pictures = useCallback((link: string) => api.picture(source.collection, source.doc_id, page, link), [source, page]);
-  const figures = settings.pictures && source.server === "core" ? pictures : undefined;
+  const figures = useCallback((on: number | null) => settings.pictures && source.server === "core"
+    ? (link: string) => api.picture(source.collection, source.doc_id, on, link) : undefined, [settings.pictures, source]);
   const asPdf = view === "pdf" && pdf !== null && page !== null;
   const tell = useRef(turned);
   tell.current = turned;
@@ -76,67 +79,88 @@ export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
   useEffect(() => {
     let current = true;
     // without it the panel only lacks the reference
-    if (source.server === "core") lookUp().then((found) => { if (current) setAbout(found); }, () => {});
+    if (source.server === "core") lookUp().then((found) => { if (current) { setAbout(found); if (found.paged) setTotal((known) => known ?? found.total_pages); } }, () => {});
     return () => { current = false; };
   }, [source, lookUp]);
 
-  useEffect(() => {
+  const goTo = useRef<GoTo | null>(null);
+  const shownPage = useRef(page); // for a change of the view
+  shownPage.current = page;
+  const [reach, setReach] = useState(1); // the last page that is known to exist, without a total
+  const texts = useRef(new Map<number, Promise<api.TextPage>>());
+  const begin = useCallback((start: number) => setContent((old) => ({
+    kind: "pages", view: asPdf ? "pdf" : "text", start, key: old.kind === "pages" ? old.key + 1 : 0,
+  })), [asPdf]);
+
+  useEffect(() => { // a document without pages, or one whose page has to be found first
+    if (page !== null) return;
     let current = true; // answers that arrive after the user moved on are dropped
     const put = (next: Content) => { if (current) setContent(next); };
-    const load = async () => {
-      if (page === null && whole !== null) return put({ kind: "text", box: render(clean(whole, 1), figures), first: 1 });
-      if (page === null && source.server !== "core") {
-        return put({ kind: "elsewhere", why: "The page in the document is not known." });
-      }
-      put({ kind: "loading" });
-      try {
-        if (page === null) {
-          const found = await lookUp();
-          if (!current) return;
-          setAddress((known) => known || (found.url ?? undefined));
-          if (found.paged) {
-            setTotal(found.total_pages);
-            setLost(true);
-            setPage(1);
-          } else if (found.text === null) {
-            put({ kind: "elsewhere", why: "The full text cannot be shown here." });
-          } else setWhole(found.text);
-          return;
-        }
-        if (asPdf) {
-          const doc = await openPdf(pdf);
-          if (!current) return;
-          setTotal(doc.numPages);
-          put({ kind: "pdf", canvas: await pdfPage(doc, page, box.current?.clientWidth ?? 0) });
-        } else {
-          const found = await api.page(source.collection, source.doc_id, page);
-          put(found.text === null
-            ? { kind: "elsewhere", why: "The full text cannot be shown here." }
-            : { kind: "text", box: render(clean(found.text, found.lines[0]), figures), first: found.lines[0] });
-        }
-      } catch (error) {
-        if (!current) return;
-        if (error instanceof api.CallError && error.code === "no_page" && page !== null && last !== null && page > last) {
-          setTotal(page - 1);
-          setPage(page - 1);
-          return;
-        }
-        const why = error instanceof Error ? error.message : "The page cannot be shown.";
-        put({ kind: "elsewhere", why: asPdf ? "The PDF cannot be shown here." : why });
-      }
-    };
-    void load();
+    if (whole !== null) return put({ kind: "whole", box: render(clean(whole, 1), figures(null)) });
+    if (source.server !== "core") return put({ kind: "elsewhere", why: "The page in the document is not known." });
+    put({ kind: "loading" });
+    lookUp().then((found) => {
+      if (!current) return;
+      setAddress((known) => known || (found.url ?? undefined));
+      if (found.paged) {
+        setTotal(found.total_pages);
+        setLost(true);
+        setPage(1);
+      } else if (found.text === null) put({ kind: "elsewhere", why: "The full text cannot be shown here." });
+      else setWhole(found.text);
+    }, (error: unknown) => put({ kind: "elsewhere", why: reason(error) }));
     return () => { current = false; };
-  }, [source, page, asPdf, pdf, last, whole, lookUp, figures]);
+  }, [page, whole, source, lookUp, figures]);
+
+  const paged = page !== null;
+  useEffect(() => { if (paged) begin(shownPage.current ?? 1); }, [paged, begin]);
+
+  const load = async (at: number): Promise<Sheet> => {
+    const start = content.kind === "pages" && at === content.start;
+    try {
+      if (asPdf) {
+        const doc = await openPdf(pdf);
+        setTotal(doc.numPages);
+        return { node: await pdfPage(doc, at, box.current?.clientWidth ?? 0) };
+      }
+      const asked = texts.current.get(at) ?? api.page(source.collection, source.doc_id, at);
+      texts.current.set(at, asked);
+      const { text, lines: [from] } = await asked;
+      if (text === null) {
+        if (start) setContent({ kind: "elsewhere", why: "The full text cannot be shown here." });
+        return note("The text of this page cannot be shown here.");
+      }
+      setReach((old) => Math.max(old, at + 1));
+      const node = render(clean(text, from), figures(at));
+      const cites = first !== null && last !== null && at >= first && at <= last;
+      return { node, mark: cites ? light(node, source, sentence, from) : null };
+    } catch (error) {
+      texts.current.delete(at);
+      const none = error instanceof api.CallError && error.code === "no_page";
+      if (none && total === null && at > (last ?? 1)) {
+        setTotal(at - 1);
+        setPage((old) => Math.min(old ?? 1, at - 1));
+        if (start) begin(at - 1);
+      } else if (start && !none) setContent({ kind: "elsewhere", why: asPdf ? "The PDF cannot be shown here." : reason(error) });
+      return note(none ? "There is no text for this page." : "This page cannot be shown.");
+    }
+  };
+
+  const go = (to: number) => {
+    setPage(to);
+    setReach((old) => Math.max(old, to));
+    if (content.kind === "pages" && to <= count) goTo.current?.(to);
+    else begin(to);
+  };
+  const count = total ?? Math.max(reach, last ?? 1, page ?? 1);
 
   useLayoutEffect(() => {
     const at = box.current;
-    if (!at || (content.kind !== "text" && content.kind !== "pdf")) return;
-    const node = content.kind === "text" ? content.box : content.canvas;
-    at.append(node);
+    if (!at || content.kind !== "whole") return;
+    at.append(content.box);
     at.scrollTop = 0;
-    if (content.kind === "text") light(content.box, source, sentence, content.first);
-    return () => node.remove();
+    light(content.box, source, sentence, 1)?.scrollIntoView({ block: "center" });
+    return () => content.box.remove();
   }, [content, source, sentence]);
 
   const choose = (name: "text" | "pdf") => {
@@ -188,21 +212,40 @@ export function SourcePanel({ shown, settings, close, say, hidden, turned }: {
         )}
         <div className="pager">
           <button type="button" className="back" aria-label="Previous page" disabled={page === null || page <= 1}
-            onClick={() => page !== null && setPage(page - 1)}>‹</button>
-          <span className="page" title={page === null ? undefined : "Page of the PDF file; the printed number can differ"}>{page === null ? (whole !== null ? "Whole text" : "Page unknown") : `Page ${page}${total ? ` of ${total}` : ""}`}</span>
+            onClick={() => page !== null && go(page - 1)}>‹</button>
+          {page === null
+            ? <span className="page">{whole !== null ? "Whole text" : "Page unknown"}</span>
+            : <PageNumber page={page} total={total} go={go} />}
           <button type="button" className="forward" aria-label="Next page"
             disabled={page === null || (total !== null && page >= total)}
-            onClick={() => page !== null && setPage(page + 1)}>›</button>
+            onClick={() => page !== null && go(page + 1)}>›</button>
         </div>
       </div>
-      <div id={id} tabIndex={0} ref={box} className={asPdf && content.kind !== "elsewhere" ? "doc pdf" : "doc"}>
+      <div id={id} tabIndex={0} ref={box} onKeyDown={(e) => {
+        if (content.kind !== "pages" || (e.key !== "Home" && e.key !== "End")) return;
+        e.preventDefault(); // the browser would aim at the end as it is before the last pages are loaded
+        go(e.key === "Home" ? 1 : count);
+      }} className={asPdf && content.kind !== "elsewhere" ? "doc pdf" : "doc"}>
         {content.kind === "loading" && <p>Loading …</p>}
+        {content.kind === "pages" && (
+          <Pages key={`${content.view} ${content.key}`} count={count} start={content.start} load={load} turned={setPage} goTo={goTo}
+            keep={content.view === "pdf" ? DRAWN : Infinity} />
+        )}
         {content.kind === "elsewhere" && (
           <Elsewhere why={content.why} source={{ ...source, url: address }} page={page} settings={settings} />
         )}
       </div>
     </Box>
   );
+}
+
+const reason = (error: unknown) => (error instanceof Error ? error.message : "The page cannot be shown.");
+
+function note(text: string): Sheet {
+  const node = document.createElement("p");
+  node.className = "missing";
+  node.textContent = text;
+  return { node };
 }
 
 // text ----------------------------------------------------------------------------------
@@ -219,26 +262,25 @@ const numbers = (text: string) => new Set(text.match(/\d+(?:[.,]\d+)+|\d{2,}/g) 
 const common = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x)).length;
 
 /** Mark the paragraph or table row that most likely holds what was cited, if one stands out. */
-function light(box: HTMLElement, source: Source, sentence: string, from: number) {
-  if (!sentence || !source.lines) return;
+function light(box: HTMLElement, source: Source, sentence: string, from: number): HTMLElement | null {
+  if (!sentence || !source.lines) return null;
   const [start, end] = source.lines;
   const w = words(sentence), n = numbers(sentence);
   const score = (e: Element) => {
     const text = e.textContent ?? "";
     return 3 * common(n, numbers(text)) + common(w, words(text)) / Math.sqrt(1 + words(text).size / 40);
   };
-  let best: Element | null = null, most = 2.5;
+  let best: HTMLElement | null = null, most = 2.5;
   for (const block of box.querySelectorAll<HTMLElement>("[data-lines]")) {
     const [a = 0, b = 0] = (block.dataset.lines ?? "").split("-").map(Number);
     if (from + b - 1 < start || from + a > end || /^H\d$/.test(block.tagName)) continue;
-    for (const part of block.tagName === "TABLE" ? block.querySelectorAll("tbody tr") : [block]) {
+    for (const part of block.tagName === "TABLE" ? block.querySelectorAll<HTMLElement>("tbody tr") : [block]) {
       const s = score(part);
       if (s > most) [best, most] = [part, s];
     }
   }
-  if (!best) return;
-  best.classList.add("lit");
-  best.scrollIntoView({ block: "center" });
+  best?.classList.add("lit");
+  return best;
 }
 
 // PDF -----------------------------------------------------------------------------------
