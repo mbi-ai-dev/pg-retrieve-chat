@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import re
+from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx2
 import pytest
 from conftest import KEY, WHOLE, Services
 
-from pg_retrieve_chat.app import web_address
+from pg_retrieve_chat.app import Events, web_address
 
 
 def test_nothing_without_the_key(chat: str, services: Services) -> None:
@@ -41,6 +44,32 @@ def test_leaving_ends_the_turn(client: httpx2.Client, services: Services) -> Non
         assert "1" in next(answer.iter_text())  # the first event arrives before the last is made
         assert not services.left.is_set()
     assert services.left.wait(5)
+
+
+def test_leaving_at_once_ends_the_turn() -> None:
+    class Agent(httpx2.AsyncByteStream):
+        closed = False
+
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            await asyncio.sleep(30)
+            yield b""
+
+        async def aclose(self) -> None:
+            await asyncio.sleep(0)
+            self.closed = True
+
+    async def gone() -> dict[str, str]:
+        return {"type": "http.disconnect"}
+
+    async def send(_message: object) -> None:
+        pass
+
+    agent = Agent()
+    answer = Events(httpx2.Response(200, stream=agent))
+    assert answer.headers["connection"] == "close"  # or a browser keeps it for five seconds
+    with ThreadPoolExecutor() as pool:  # the browser tests have a loop running in this thread
+        pool.submit(asyncio.run, answer({"type": "http"}, gone, send)).result(10)
+    assert agent.closed
 
 
 def test_errors_have_one_form(client: httpx2.Client) -> None:
