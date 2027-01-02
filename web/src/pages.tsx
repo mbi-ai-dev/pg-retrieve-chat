@@ -1,9 +1,15 @@
 // The pages of a document below each other (docs/spec.md 3.1). Only those near the screen are loaded.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-/** What a page shows; `mark` is the place in it to begin with, if there is one. */
-export interface Sheet { node: HTMLElement; mark?: HTMLElement | null }
-export type GoTo = (page: number) => void;
+/** What a page shows; `mark` is the place in it to begin with, if there is one, and `from` its first line. */
+export interface Sheet { node: HTMLElement; mark?: HTMLElement | null; from?: number }
+export type GoTo = (page: number, line?: number) => void;
+
+/** The element of a text that begins at this line of the document, or the last one before it. */
+export function atLine(node: HTMLElement, from: number, line: number): HTMLElement | null {
+  const parts = [...node.querySelectorAll<HTMLElement>("[data-lines]")];
+  return parts.findLast((part) => from + Number.parseInt(part.dataset.lines ?? "", 10) <= line) ?? null;
+}
 
 const sizeOf = (view: HTMLElement) => `${view.scrollHeight} ${view.clientHeight} ${view.clientWidth}`;
 const WAIT = 80; // ms; pages that only rush past are not loaded
@@ -20,9 +26,10 @@ export function Pages({ count, start, load, turned, goTo, keep = Infinity }: {
   const latest = useRef({ load, turned });
   latest.current = { load, turned };
   const near = useRef(new Set<number>()), loaded = useRef(new Set<number>());
+  const from = useRef(new Map<number, number>()); // the first line of each loaded page
   const now = useRef(start);
   // Where the view stays while pages around it get their height, until the user scrolls.
-  const held = useRef<{ page: number; mark: HTMLElement | null; top: number; size: string } | null>({ page: start, mark: null, top: 0, size: "" });
+  const held = useRef<{ page: number; line?: number | undefined; mark: HTMLElement | null; top: number; size: string } | null>({ page: start, mark: null, top: 0, size: "" });
   const alive = useRef(true);
 
   const box = () => reel.current?.parentElement as HTMLElement;
@@ -33,7 +40,7 @@ export function Pages({ count, start, load, turned, goTo, keep = Infinity }: {
     const sheet = at && sheets()[at.page - 1];
     if (!at || !sheet || !view.clientHeight) return;
     const { top, height } = (at.mark ?? sheet).getBoundingClientRect();
-    view.scrollTop += top - view.getBoundingClientRect().top - (at.mark ? Math.max((view.clientHeight - height) / 2, 0) : 0);
+    view.scrollTop += top - view.getBoundingClientRect().top - (at.mark && at.line === undefined ? Math.max((view.clientHeight - height) / 2, 0) : 0);
     at.top = view.scrollTop;
     at.size = sizeOf(view);
   }, []);
@@ -48,13 +55,15 @@ export function Pages({ count, start, load, turned, goTo, keep = Infinity }: {
     const sheet = sheets()[page - 1];
     if (!sheet || loaded.current.has(page)) return;
     loaded.current.add(page);
-    const { node, mark } = await latest.current.load(page);
+    const { node, mark, from: first } = await latest.current.load(page);
     if (!alive.current || !loaded.current.has(page) || !sheet.isConnected) return;
     sheet.replaceChildren(node);
     sheet.style.minHeight = "";
     sheet.classList.remove("wait");
-    if (mark && held.current?.page === page) {
-      held.current.mark = mark;
+    if (first !== undefined) from.current.set(page, first);
+    const at = held.current;
+    if (at?.page === page) {
+      at.mark = at.line === undefined ? mark ?? null : first === undefined ? null : atLine(node, first, at.line);
       settle();
     }
     const far = [...loaded.current].filter((n) => !near.current.has(n)).sort((a, b) => Math.abs(b - now.current) - Math.abs(a - now.current));
@@ -68,8 +77,10 @@ export function Pages({ count, start, load, turned, goTo, keep = Infinity }: {
     }
   }, [keep, settle]);
 
-  goTo.current = (page) => {
-    held.current = { page, mark: null, top: 0, size: "" };
+  goTo.current = (page, line) => {
+    const first = loaded.current.has(page) ? from.current.get(page) : undefined, sheet = sheets()[page - 1];
+    const mark = line !== undefined && first !== undefined && sheet ? atLine(sheet, first, line) : null;
+    held.current = { page, line, mark, top: 0, size: "" };
     settle();
     show(page);
     void fill(page);

@@ -43,8 +43,10 @@ export interface Reference { line: string; publisher: string | null; bibtex: str
 export interface About {
   collection: string; doc_id: string; title: string | null; version: string | null; rights: string | null;
   url: string | null; total_pages: number | null; paged: boolean; text: string | null;
-  reference: Reference | null;
+  reference: Reference | null; abstract: string | null; sections: Section[];
 }
+/** A heading of a document: its line in the whole text, and its page where that is known. */
+export interface Section { title: string; depth: number; line: number; page: number | null }
 export interface Conversation { id: string; metadata?: { title?: string } }
 interface Paged<T> { data: T[]; has_more: boolean; last_id?: string }
 

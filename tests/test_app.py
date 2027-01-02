@@ -142,6 +142,8 @@ def test_opening_a_document_from_the_list(client: httpx2.Client) -> None:
     assert client.get("/chat/documents/papers/widgets/alpha").json() == {
         "collection": "papers/widgets", "doc_id": "alpha", "title": "The record of alpha",
         "version": "v1", "rights": None, "url": "https://papers.example.org/pdf/alpha",
+        "abstract": "On $x^2$ and <b>more</b>.",
+        "sections": [{"title": "Only one", "depth": 0, "line": 2, "page": 1}],
         "total_pages": 4, "paged": True, "text": None,
         "reference": {
             "line": "WIDGET Collaboration (1999), arXiv:hep-ex/9901001, doi:10.1234/alpha",
