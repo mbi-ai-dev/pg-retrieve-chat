@@ -1,3 +1,16 @@
+## v0.1.0rc10 (2027-01-02)
+
+### Feat
+
+- lead into a document by its contents and its abstract
+- signing out ends only the session of the chat
+- scroll through the pages of a document, and go to a page by its number
+- typeset more of the LaTeX that papers use
+
+### Fix
+
+- end the turn when Stop is pressed at once
+
 ## v0.1.0rc9 (2027-01-02)
 
 ### Feat
