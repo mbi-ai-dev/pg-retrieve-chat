@@ -420,8 +420,8 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
   `stream` and `store`.
 - The agent's event stream is passed on as it arrives, including its comments every 15 seconds
   that keep a silent connection open.
-- **Leaving the page stops the answer,** since the agent ends a turn whose reader is gone. What
-  was written by then is in the conversation.
+- **Leaving the page stops the answer,** since the agent ends a turn whose reader is gone, also
+  when the answer has not begun yet. What was written by then is in the conversation.
 - Errors of the agent are shown in plain words, for example "another answer in this
   conversation is still being written".
 

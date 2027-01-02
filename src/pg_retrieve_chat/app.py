@@ -28,6 +28,7 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.types import Receive, Scope, Send
 
 from pg_retrieve_chat.access import SignedOutError, SignIn, SignInError, TestMode
 from pg_retrieve_chat.colour import theme
@@ -376,9 +377,7 @@ def create_app(config: Config, access: TestMode | str, tracker_token: str = "") 
             await answer.aread()
             await answer.aclose()
             return relay(answer)
-        return StreamingResponse(
-            events(answer), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"}
-        )
+        return Events(answer)
 
     @app.get("/chat/collections")
     async def collections(request: Request) -> Response:
@@ -674,15 +673,28 @@ def web_address(links: list[str], source: Any) -> str | None:
     return None
 
 
-async def events(answer: httpx2.Response) -> AsyncIterator[bytes]:
+class Events(StreamingResponse):
     """The agent's stream as it arrives. Closing it when the reader left ends the turn."""
+
+    def __init__(self, answer: httpx2.Response) -> None:
+        # A browser keeps a stopped connection for five seconds, in the hope to use it again.
+        headers = {"X-Accel-Buffering": "no", "Connection": "close"}
+        super().__init__(events(answer), media_type="text/event-stream", headers=headers)
+        self.answer = answer
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:  # not in `events`, which may never start if the reader left at once
+            await self.answer.aclose()
+
+
+async def events(answer: httpx2.Response) -> AsyncIterator[bytes]:
     try:
         async for piece in answer.aiter_raw():
             yield piece
     except httpx2.HTTPError as exc:
         log.warning("a stream broke off: %s", type(exc).__name__)
-    finally:
-        await answer.aclose()
 
 
 def relay(answer: httpx2.Response) -> Response:
