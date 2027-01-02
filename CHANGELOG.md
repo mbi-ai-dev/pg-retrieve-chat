@@ -1,3 +1,10 @@
+## v0.1.0rc9 (2027-01-02)
+
+### Feat
+
+- say what a failed step was to read, and why it failed
+- let users without access ask for it, as an issue in GitLab or GitHub (#21)
+
 ## v0.1.0rc8 (2027-01-01)
 
 ### Feat
