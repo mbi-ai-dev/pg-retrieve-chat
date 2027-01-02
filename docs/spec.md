@@ -142,6 +142,15 @@ user switches between two views of the same page (decided 2026-12-24):
   The buttons beside it, Home and End work as well.
 - A page that has no text, or cannot be read, says so in its place.
 
+**Contents and abstract** (wished for 2027-01-02). Two buttons lead into a document:
+
+- **Contents** opens the list of its sections beside the text, on a narrow screen over it. Selecting one
+  leads to its heading, in the PDF to its page. It is closed at first, and missing below three sections.
+  The list is the outline that the core makes from the headings of the text. In a scan headings can be missing, or
+  a line can be taken for one; the list is shown as it is.
+- **Abstract** leads to the section of that name. Without one, the abstract of the catalogue is shown
+  (`abstract` in the metadata) and named as such. Without either there is no button.
+
 **When a view cannot be shown** (decided 2026-12-24), the panel says why and offers ways to get
 the document with the rights the user has themselves:
 
@@ -181,7 +190,7 @@ Beside it:
 - The link to the file is called "Open PDF" when it leads to a PDF that the page can show.
 
 The server makes the reference from the document's aliases (`doi`, `arxiv`, `report`) and its metadata
-(`authors`, `collaborations`, `journal`, `year`). Nothing else of the metadata is passed on, and no outside
+(`authors`, `collaborations`, `journal`, `year`). Besides the abstract nothing else of the metadata is passed on, and no outside
 service is asked. Volume and page are missing as long as the core does not have them. A summary has no
 identifiers of its own, so it gets no publisher link.
 

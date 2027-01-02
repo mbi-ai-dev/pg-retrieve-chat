@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -83,6 +84,15 @@ def pdf_of(objects: list[bytes]) -> bytes:
 def at_page(pager: Locator, number: int, total: int = 4) -> None:
     expect(pager.locator("input")).to_have_value(str(number))
     expect(pager).to_contain_text(f"of {total}")
+
+
+def arrived(page: Page, services: Services) -> None:
+    """Wait for the question to reach the agent; before, there is no answer to stop."""
+    for _ in range(50):
+        if any(path == "/v1/responses" for _, path, _ in services.calls):
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError("the question did not arrive")
 
 
 def ask(page: Page, question: str = "page: x") -> None:
@@ -249,10 +259,7 @@ def test_a_lost_connection_is_said(page: Page) -> None:
 
 def test_stopping(page: Page, services: Services) -> None:
     ask(page, "slow")
-    for _ in range(50):  # before it arrived there is nothing to stop
-        if any(path == "/v1/responses" for _, path, _ in services.calls):
-            break
-        page.wait_for_timeout(100)
+    arrived(page, services)
     page.click("#go >> text=Stop")
     expect(page.locator(".a")).to_contain_text("Stopped.")
     assert services.left.wait(5)
@@ -427,6 +434,62 @@ def test_scrolling_through_the_pages(page: Page, services: Services) -> None:
     at_the_top(20)
 
 
+def test_contents_and_abstract(page: Page) -> None:
+    site = page.url.split("#")[0]
+    page.goto(f"{site}#/paper/papers/long")
+    panel = page.locator("main .side:visible")
+    number, contents = panel.locator(".page"), panel.locator("nav.contents")
+    at_page(number, 1, 60)
+    expect(contents).to_have_count(0)  # closed at first
+    panel.locator(".to-contents").click()
+    expect(contents.locator("li")).to_have_text(
+        ["Abstract2", re.compile("^Results"), "Mass37", "End59"]
+    )
+    expect(contents.locator(".katex")).to_have_count(1)
+
+    def at_the_top(text: str) -> None:
+        page.wait_for_function(
+            """(text) => {
+                const doc = document.querySelector(".side:not([hidden]) .doc");
+                const part = [...doc.querySelectorAll("p")].find((p) => p.textContent === text);
+                if (!part) return false;
+                const top = doc.getBoundingClientRect().top;
+                return Math.abs(part.getBoundingClientRect().top - top) < 3;
+            }""",
+            arg=text,
+        )
+
+    contents.locator("text=Mass").click()
+    at_page(number, 37, 60)
+    at_the_top("Line 20.")
+    panel.locator(".to-abstract").click()
+    at_page(number, 2, 60)
+    at_the_top("This is page 2.")
+    contents.locator("text=Mass").click()  # on a page that is loaded already
+    at_the_top("Line 20.")
+    page.keyboard.press("Escape")
+    expect(contents).to_have_count(0)
+
+    page.goto(f"{site}#/paper/papers/d2")  # no list, and the abstract only in the catalogue
+    expect(panel.locator("h2")).to_have_text("The record of d2")
+    expect(panel.locator(".to-contents")).to_have_count(0)
+    panel.locator(".to-abstract").click()
+    expect(contents).to_contain_text("and <b>more</b>.")
+    expect(contents.locator(".katex")).to_have_count(1)
+    expect(contents).to_contain_text("From the catalogue")
+
+    page.goto(f"{site}#/paper/wiki/d1")  # without pages
+    panel.locator(".to-contents").click()
+    expect(contents.locator("li")).to_have_count(3)
+
+    page.set_viewport_size({"width": 390, "height": 780})
+    page.goto(f"{site}#/paper/papers/long")
+    panel.locator(".to-contents").click()  # there over the text
+    contents.locator("text=End").click()
+    expect(contents).to_have_count(0)
+    at_page(number, 59, 60)
+
+
 def test_scrolling_through_a_pdf(browser: Browser, chat: str) -> None:
     page = browser.new_page(viewport={"width": 1000, "height": 700})
     page.set_default_timeout(10_000)
@@ -554,6 +617,7 @@ def test_tabs_keep_their_place(page: Page, services: Services) -> None:
     at_page(page.locator(".side .page"), 4)
     page.click("#to-chat")
     ask(page, "slow")
+    arrived(page, services)
     expect(page.locator("#go")).to_have_text("Stop")
     page.fill("#ask", "next")
     page.click("#to-papers")
@@ -614,6 +678,7 @@ def test_commands(page: Page, services: Services) -> None:
     expect(page.locator("[aria-selected=true][role=option]")).to_contain_text("/new")
     assert not [c for c in services.calls if c[1] == "/v1/responses"]
     ask(page, "slow")
+    arrived(page, services)
     expect(page.locator("#go")).to_have_text("Stop")
     ask(page, "/new")  # also while an answer is being written
     expect(page.locator(".eg h2")).to_be_visible()
