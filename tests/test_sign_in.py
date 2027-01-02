@@ -10,7 +10,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode
 
 import httpx2
 import pytest
@@ -118,7 +118,7 @@ def app(services: Services, issuer: Issuer) -> FastAPI:
         port = probe.getsockname()[1]
     config = configuration(services.url).model_dump()
     config["server"] = {"port": port, "public_url": f"http://localhost:{port}"}
-    config["sign_in"] = {"issuer": issuer.url, "client_id": "chat"}
+    config["sign_in"] = {"issuer": issuer.url, "client_id": "chat", "name": "Example Login"}
     app = create_app(Config.model_validate(config), SECRET)
     app.state.port = port
     return app
@@ -317,7 +317,7 @@ def test_signing_out(browser_a: Browser, issuer: Issuer) -> None:
     )
     assert foreign.status_code == 403
     address = browser_a.call("POST", "/auth/logout").json()["address"]
-    assert urlsplit(address).path == "/logout"
+    assert address == "/auth/signed-out"  # still signed in at the service
     assert issuer.revoked == ["refresh-1"]
     assert browser_a.cookies == {}
     browser_a.cookies = before  # a copy of the cookie is worth nothing now
@@ -379,8 +379,18 @@ def test_the_page_after_signing_in_and_out(signed_page: Page, signed: str) -> No
     expect(signed_page.locator("#test")).to_be_hidden()
     signed_page.click("#sign-out")
     expect(signed_page.locator("h1")).to_have_text("You are signed out")
+    expect(signed_page).to_have_url(f"{signed}/auth/signed-out")  # not at the service
     signed_page.click("text=Sign in again")
     expect(signed_page.locator("#user-name")).to_be_visible()
+
+    signed_page.click("#sign-out")
+    with signed_page.expect_request("**/logout?*") as left:
+        signed_page.click("text=Also sign out of Example Login")
+    assert "post_logout_redirect_uri=" in left.value.url
+    expect(signed_page.locator("main")).to_contain_text("Also at Example Login.")
+    expect(signed_page.locator("a")).to_have_count(1)
+    signed_page.reload()
+    expect(signed_page.locator("a")).to_have_count(2)
 
 
 def test_a_question_survives_a_new_sign_in(signed_page: Page, app: FastAPI) -> None:

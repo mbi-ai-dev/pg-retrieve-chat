@@ -382,8 +382,11 @@ OIDC, authorization code flow with PKCE and a client secret, done by the chat se
   question that was typed (in the storage of that browser tab, until it is read back). If the
   service does not answer, the session stays.
 - **End.** A session ends after `session.idle_minutes` without use, after
-  `session.max_hours`, or on signing out, which revokes the refresh token and leads
-  to the sign-out page of the sign-in service.
+  `session.max_hours`, or on signing out, which revokes the refresh token.
+- **Signing out ends only the chat's session** (wished for 2027-01-02; before, also the one at the sign-in
+  service). Other pages use that one too, and people do not expect to lose it. The user arrives at a page that
+  says so, and not at the sign-in, which would let them in again at once. It offers to sign out of the
+  sign-in service as well, for a computer that others use. `sign_in.name` is what this page calls the service.
 - **Test mode.** One fixed core token from the environment (`PG_RETRIEVE_TOKEN`) replaces the
   sign-in. The server refuses to start when both are configured, and the page says that it is
   in test mode. Every visitor then acts with that token's rights and sees the same
