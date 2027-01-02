@@ -3,6 +3,7 @@ import DOMPurify from "dompurify";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import MarkdownIt from "markdown-it";
+import { macros, prepare } from "./tex";
 
 const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
 
@@ -21,8 +22,9 @@ function formula(source: string, at: number) {
     if (end < 0) continue;
     const tex = source.slice(from, end);
     if (!tex.trim()) continue;
-    // "costs $5 and $6" is not a formula
-    if (open === "$" && (/^\s|\s$|\n\s*\n/.test(tex) || /\d/.test(source[end + 1] || ""))) continue;
+    // "costs $5 and $6" and "$5-$6" are not formulas, but "1.7 $\pm$1.1" and "$\eta $" are
+    if (open === "$" && (/\n\s*\n/.test(tex) || (/^\s|\s$/.test(tex) && !/\\[a-zA-Z]/.test(tex))
+      || (/\d/.test(source[end + 1] || "") && !/[\\^_]/.test(tex)))) continue;
     return { tex, block, end: end + close.length };
   }
   return null;
@@ -116,8 +118,8 @@ function typeset(html: string): HTMLElement {
     const marks = source.match(/\uE000\d+\uE001/g);
     if (marks) span.after(marks.join(""));
     try {
-      katex.render(tex, span, {
-        displayMode: span.className === "math-block", throwOnError: false, trust: false, maxExpand: 500,
+      katex.render(prepare(tex), span, {
+        displayMode: span.className === "math-block", throwOnError: false, trust: false, maxExpand: 500, macros: macros(),
       });
     } catch {
       span.textContent = tex;

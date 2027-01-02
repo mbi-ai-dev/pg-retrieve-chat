@@ -518,6 +518,9 @@ results from connected accounts too, and tools stay read-only.
     their hashes, and at least two weeks old. Install scripts of packages do not run.
   - Text from documents and the model becomes page elements only in `web/src/render.ts`, after the
     cleaning of section 6, and never through `dangerouslySetInnerHTML`.
+  - KaTeX does not know every command that papers use. `web/src/tex.ts` maps those of common packages
+    (boxes, physics, siunitx, upright Greek letters) to what it has; a command of one paper or one
+    experiment belongs to the conversion of the documents. An unknown command is shown in red.
   - The server and the rules in section 6 do not change. Nothing is put inline by the build, since
     the content security policy refuses it.
 - **Not Open WebUI or a similar product** (decided earlier): it brings its own users,
