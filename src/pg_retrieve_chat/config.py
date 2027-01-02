@@ -90,6 +90,7 @@ class SignInConfig(Section):
 
     issuer: Address
     client_id: str
+    name: str = Field("the sign-in service", min_length=1, max_length=40)  # as users know it
     scope: str = "openid"
     idle_minutes: float = Field(120, gt=0)
     max_hours: float = Field(10, gt=0)

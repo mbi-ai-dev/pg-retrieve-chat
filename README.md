@@ -60,6 +60,9 @@ The client secret comes from `PG_RETRIEVE_CHAT_CLIENT_SECRET`; `PG_RETRIEVE_TOKE
 Sessions are kept in memory: run one replica only. Who may sign in is decided at the sign-in
 service, who may read what in pg-retrieve.
 
+Signing out ends the chat's own session. The page after it offers to sign out of the sign-in service too, under
+the name in `sign_in.name`; for that, register `<public_url>/auth/signed-out` as an address to return to.
+
 ### Requests for access
 
 Somebody who may sign in but not read anything can ask for access. The request becomes an issue
